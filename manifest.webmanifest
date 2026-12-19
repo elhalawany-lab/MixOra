@@ -1,10 +1,10 @@
 {
-  "id": "/MixOra-go-V1.1/app",
-  "name": "MixOra CMD",
-  "short_name": "MixOra CMD",
-  "description": "Concrete cube QC - offline mobile companion",
-  "start_url": "/MixOra-go-V1.1/index.html",
-  "scope": "/MixOra-go-V1.1/",
+  "id": "/MixOra/",
+  "name": "ميكسورا",
+  "short_name": "ميكسورا",
+  "description": "MixOra - concrete cube QC, offline mobile companion",
+  "start_url": "/MixOra/index.html",
+  "scope": "/MixOra/",
   "display": "standalone",
   "orientation": "portrait",
   "dir": "rtl",
@@ -13,19 +13,19 @@
   "theme_color": "#0B1F33",
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "/MixOra/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512.png",
+      "src": "/MixOra/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512.png",
+      "src": "/MixOra/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
