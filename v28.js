@@ -87,12 +87,14 @@
   const MIN_RES = 10, MIN_MIXES = 3;
   function gateFor(v, rng, cal) {
     const block = [], near = [];
-    if (!cal || !(cal.n > 0) || !rng || !rng.mixes) { block.push(L('مفيش نتايج مكعبات معايرة، فمفيش توقع.', 'No cube results to calibrate on, so no prediction.')); return { block, near }; }
+    if (!cal || !(cal.n > 0) || !rng || !rng.mixes) { block.push(L('مفيش نتايج مكعبات معايرة، فمفيش توقع.', 'No cube results to calibrate on, so no prediction.')); return { block, near, need: { have: 0, haveMixes: 0 } }; }
     const req = [v.cem, v.wat, v.sand, v.adm, v.s1, v.s2];
     if (req.some(x => x == null || !isFinite(x) || x < 0) || !(v.cem > 0) || !(v.wat > 0)) return { block, near, empty: true };
+    let need = null;
     if (cal.n < MIN_RES || cal.mixesUsed < MIN_MIXES) {
       block.push(L('المعايرة على ' + cal.n + ' نتيجة من ' + cal.mixesUsed + ' خلطة، والحد الأدنى للتوقع ' + MIN_RES + ' نتيجة و' + MIN_MIXES + ' خلطات.',
         'Calibrated on ' + cal.n + ' results from ' + cal.mixesUsed + ' mixes; the minimum for a prediction is ' + MIN_RES + ' results and ' + MIN_MIXES + ' mixes.'));
+      need = { have: cal.n, haveMixes: cal.mixesUsed };
     }
     const chk = (label, val, key, unit) => {
       const b = rng[key]; if (!b || !isFinite(b[0]) || !isFinite(b[1]) || val == null || !isFinite(val)) return;
@@ -115,7 +117,7 @@
     chk(L('رمل', 'Sand'), v.sand, 'sand', L('كجم/م³', 'kg/m³'));
     chk(L('ركام', 'Aggregate'), (v.s1 || 0) + (v.s2 || 0), 'stone', L('كجم/م³', 'kg/m³'));
     if (v.cem > 0) chk(L('نسبة ماء/أسمنت', 'w/c'), v.wat / v.cem, 'wc', '');
-    return { block, near };
+    return { block, near, need };
   }
 
   async function buildModel(temp, dens, sig) {
@@ -141,7 +143,37 @@
     excl: L('مستبعد بمذكرة', 'excluded with a note')
   };
 
+  // v3.0.1: a blocked prediction must say what is missing and where to add it, and a failed one must
+  // never leave the screen stuck on "calibrating".
+  function needCard(need) {
+    if (!need) return '';
+    const n = Number(need.have) || 0, m = Number(need.haveMixes) || 0;
+    return '<div class="card" style="margin-top:10px"><h3>' + L('التوقع محتاج بيانات أكتر', 'The prediction needs more data') + '</h3>'
+      + '<div class="note">' + L('عندك حاليًا <b>' + n + '</b> قراءة نتيجة من <b>' + m + '</b> خلطة. التوقع بيفتح عند ' + MIN_RES + ' قراءة على الأقل من ' + MIN_MIXES + ' خلطات مختلفة، عشان الرقم يبقى مبني على بيانات مش على تقدير.',
+        'You currently have <b>' + n + '</b> result readings from <b>' + m + '</b> mixes. The prediction opens at ' + MIN_RES + ' readings from at least ' + MIN_MIXES + ' different mixes, so the number rests on data rather than a guess.') + '</div>'
+      + '<div class="row-actions"><button class="btn small" id="pdGoSets" type="button">' + L('سجّل نتايج مكعبات', 'Add cube results') + '</button>'
+      + '<button class="btn small sec" id="pdGoMixes" type="button">' + L('الخلطات', 'Mixes') + '</button></div></div>';
+  }
+  function wireNeedCard() {
+    const a = document.getElementById('pdGoSets'), b = document.getElementById('pdGoMixes');
+    if (a) a.onclick = () => go('sets');
+    if (b) b.onclick = () => go('mixes');
+  }
   async function renderPredict(main) {
+    const slow = setTimeout(function () {
+      const n = main.querySelector('.card .note');
+      if (n && /بنظبط|Calibrating/.test(n.textContent)) n.textContent += L(' — على الأجهزة البطيئة ممكن تاخد شوية ثواني.', ' — on a slow phone this can take a few seconds.');
+    }, 2500);
+    try { await renderPredictInner(main); wireNeedCard(); }
+    catch (e) {
+      try { console.error('[predict]', e); } catch (_) {}
+      main.innerHTML = '<div class="card"><h2>' + L('توقع المقاومة', 'Strength prediction') + '</h2>'
+        + '<div class="msg bad"><b>' + L('التوقع وقف بسبب خطأ.', 'The prediction stopped on an error.') + '</b> ' + esc((e && e.message) || String(e)) + '</div>'
+        + '<button class="btn block" id="pdRetry" type="button">' + L('إعادة المحاولة', 'Try again') + '</button></div>';
+      const r = document.getElementById('pdRetry'); if (r) r.onclick = function () { renderPredict(main); };
+    } finally { clearTimeout(slow); }
+  }
+  async function renderPredictInner(main) {
     main.innerHTML = '<div class="card"><div class="note">' + L('بنظبط التقدير على بياناتك...', 'Calibrating on your data...') + '</div></div>';
     await new Promise(r => setTimeout(r, 30));
     let temp = DEF.temp, dens = DEF.dens;
@@ -191,7 +223,7 @@
         return;
       }
       if (g.block.length) {
-        $('#pdGate').innerHTML = '<div class="msg warn" style="margin-top:8px"><b>' + L('التوقع مقفول: ', 'Prediction is off: ') + '</b>' + g.block.map(esc).join(' ') + '</div>';
+        $('#pdGate').innerHTML = '<div class="msg warn" style="margin-top:8px"><b>' + L('التوقع مقفول: ', 'Prediction is off: ') + '</b>' + g.block.map(esc).join(' ') + '</div>' + needCard(g.need);
         $('#pdOut').innerHTML = ''; // v2.13: a blocked mix never sits next to an old number
       } else if (g.near.length) {
         $('#pdGate').innerHTML = '<div class="msg info" style="margin-top:8px">' + g.near.map(esc).join(' ') + '</div>';
