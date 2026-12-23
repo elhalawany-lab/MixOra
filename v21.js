@@ -66,7 +66,7 @@ async function v21Rows() {
   specs.forEach(sp => { (bySet.get(sp.set_id) || bySet.set(sp.set_id, []).get(sp.set_id)).push(sp); });
   return sets.filter(s => !s.archived).map(s => {
     const sp = bySet.get(s.id) || [], mix = mixMap.get(s.mix_id) || null;
-    return { set: s, mix, specs: sp, ev: evalSet(sp, mix), a7: v21SetAgeAvg(sp, 7), a28: v21SetAgeAvg(sp, 28) };
+    return { set: s, mix, specs: sp, ev: evalSet(sp, mix, priorTestResults(s, mix, sets, specs, mixes)), a7: v21SetAgeAvg(sp, 7), a28: v21SetAgeAvg(sp, 28) };
   }).sort((a, b) => a.set.date < b.set.date ? -1 : a.set.date > b.set.date ? 1 : 0);
 }
 function v21Fmt(mpa, dp) { return mpa == null ? '-' : fmtStrength(mpa); }
