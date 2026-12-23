@@ -1,7 +1,32 @@
 /* MixOra CMD (c) 2026 Eng. Mahmoud Elhalawany (المهندس محمود الحلواني). All rights reserved. Proprietary software: copying, modification, redistribution, hosting or resale without written permission is prohibited. See LICENSE. */
 /* MixOra Go - standalone mobile PWA. Part 3 of 11: evaluation, diagnosis, batch/moisture/sieve/clause 8-8 math. Split out of app.js in v2.14.0; same code, same order. */
 'use strict';
-function evalSet(specs, mix) {
+// v2.17.10: one 28-day test result for a set = the average of its cubes after a cube more than 20% off
+// the mean is discarded (clause 8-8). Null when there is nothing to judge.
+function testResultOf(specs, discardPct) {
+  const vals = (specs || []).filter(sp => !sp.excluded && parseInt(sp.age_days) === 28 && sp.strength_mpa != null && isFinite(sp.strength_mpa)).map(sp => sp.strength_mpa);
+  const ca = cubeAverage(vals, discardPct == null ? 20 : discardPct);
+  return ca.ok ? ca.average : null;
+}
+// v2.17.10: the 8-8 running average and the 5% share are judged on test results of the same grade that came
+// before this set, oldest first. The app has no supplier field, so the grade is what groups them.
+function priorTestResults(set, mix, sets, specs, mixes) {
+  const g = gradeMpa(mix);
+  if (!set || !g) return [];
+  const bySet = indexBy(specs || [], 'set_id');
+  const mixById = new Map((mixes || []).map(m => [m.id, m]));
+  const keyOf = s => String(s.date || '') + '|' + String(s.created_at || '');
+  // ECP 203-2025 بند ٨-٨: المقارنة على نفس الرتبة ولنفس المورد/المقاول، وخانة المورد فاضية = تجميع على الرتبة.
+  const supOf = r => String(r.supplier || '').trim().toLowerCase();
+  const cur = keyOf(set);
+  return (sets || [])
+    .filter(s => s.id !== set.id && !s.archived && !s.excluded && keyOf(s) < cur && supOf(s) === supOf(set))
+    .filter(s => { const m = mixById.get(s.mix_id); return !!m && gradeMpa(m) === g; })
+    .sort((a, b) => keyOf(a) < keyOf(b) ? -1 : 1)
+    .map(s => testResultOf(bySet.get(s.id) || []))
+    .filter(v => v != null && isFinite(v));
+}
+function evalSet(specs, mix, prior) {
   specs = specs.filter(sp => !sp.excluded); // v2.12.3: cubes excluded with a note stay stored but are not judged
   const g = gradeMpa(mix), e = S.ecp, findings = [];
   const groups = groupByAge(specs);
@@ -10,25 +35,34 @@ function evalSet(specs, mix) {
   if (!tested) return { status: 'pending', findings, tested, total };
   if (!mix || !g) { findings.push({ key: 'noGrade', age: '-', note: '' }); return { status: 'insufficient', findings, tested, total }; }
   let failed = false, insuff = false;
+  const hist = (prior || []).filter(v => v != null && isFinite(v));
   Object.keys(groups).forEach(age => {
     if (parseInt(age) < 28) return; // acceptance is judged on 28-day results only
     const list = groups[age].filter(sp => sp.strength_mpa != null).sort((a, b) => a.n - b.n);
     const vals = list.map(sp => sp.strength_mpa);
     if (!vals.length) return;
     if (vals.length < e.minSpecimens) { findings.push({ key: 'minSpecimens', age, note: vals.length + ' < ' + e.minSpecimens }); insuff = true; }
-    list.forEach(sp => {
-      const v = sp.strength_mpa;
-      if (v < g * e.outlierRatio) { findings.push({ key: 'outlier', age, cubes: [sp.n], note: fmtStrength(v) + ' ' + strengthUnitLabel() }); failed = true; }
-      else if (v < g * e.singleTestMinRatio) { findings.push({ key: 'singleLow', age, cubes: [sp.n], note: fmtStrength(v) + ' ' + strengthUnitLabel() }); failed = true; }
-    });
-    for (let i = 0; i + e.movingAvgCount <= vals.length; i++) {
-      const w = vals.slice(i, i + e.movingAvgCount);
-      if (avg(w) < g * e.movingAvgMinRatio) { findings.push({ key: 'avgLow', age, cubes: list.slice(i, i + e.movingAvgCount).map(sp => sp.n), note: fmtStrength(avg(w)) + ' ' + strengthUnitLabel() }); failed = true; break; }
+    // ECP 203-2025 بند ٨-٨: نتيجة الاختبار = متوسط ٣ مكعبات على الأقل، والمكعب اللي يزيد عن متوسط المجموعة بأكتر من ٢٠٪ بيتستبعد.
+    const res = cubeAverage(vals, 20);
+    if (!res.ok || res.average == null) return;
+    // ECP 203-2025 بند ٨-٨: حد ٩٠٪ على نتيجة الاختبار نفسها، مش على المكعب المنفرد.
+    if (res.average < g * e.singleTestMinRatio) { findings.push({ key: 'singleLow', age, note: fmtStrength(res.average) + ' ' + strengthUnitLabel() }); failed = true; }
+    // ECP 203-2025 بند ٨-٨: المكعب المستبعد بيتسجل للمراجعة ومش بيرفض العينة لوحده.
+    if (res.dropped.length) findings.push({ key: 'outlier', age, cubes: res.dropped, note: res.dropped.join('، ') });
+    // ECP 203-2025 بند ٨-٨: المتوسط مع الاختبارين السابقين (نفس الرتبة ونفس المورد/المقاول) لا يقل عن المقاومة المميزة.
+    const seq = hist.concat([res.average]);
+    const n = Math.max(1, Math.round(e.movingAvgCount || 1));
+    if (seq.length >= n) {
+      const w = seq.slice(seq.length - n), m = avg(w);
+      if (m < g * e.movingAvgMinRatio) { findings.push({ key: 'avgLow', age, note: fmtStrength(m) + ' ' + strengthUnitLabel() }); failed = true; }
     }
+    // ECP 203-2025 بند ٨-٨: نسبة الاختبارات اللي تحت المقاومة المميزة ما تزيدش عن ٥٪ من العدد الكلي للاختبارات.
+    const below = seq.filter(x => x < g).length, share = below / seq.length * 100;
+    if (share > 5) { findings.push({ key: 'shareLow', age, note: below + '/' + seq.length + ' = ' + fmtNum(share, 1) + ' %' }); failed = true; }
   });
   const has28 = Object.keys(groups).some(a => parseInt(a) >= 28 && groups[a].some(sp => sp.strength_mpa != null));
   const status = failed ? 'fail' : insuff ? 'insufficient' : (!has28 || tested < total ? 'pending' : 'pass');
-  const limits = g ? { singleMin: g * e.singleTestMinRatio, avgMin: g * e.movingAvgMinRatio, outlierMin: g * e.outlierRatio, avgCount: e.movingAvgCount, userSet: !!S.ecpUserSet } : null;
+  const limits = g ? { singleMin: g * e.singleTestMinRatio, avgMin: g * e.movingAvgMinRatio, avgCount: e.movingAvgCount, priorCount: hist.length, userSet: !!S.ecpUserSet } : null;
   return { status, findings, tested, total, limits, has28 };
 }
 
@@ -86,7 +120,7 @@ function ecpPreset() {
 function limitsLine(ev) {
   if (!ev.limits) return '';
   const L = ev.limits;
-  return '<div class="note">' + t('limitsApplied') + ': ' + t('limitSingle') + ' ' + bdiLtr('≥ ' + fmtStrength(L.singleMin)) + ' · ' + t('limitAvg') + '(' + L.avgCount + ') ' + bdiLtr('≥ ' + fmtStrength(L.avgMin)) + ' · ' + t('limitOutlier') + ' ' + bdiLtr('≥ ' + fmtStrength(L.outlierMin)) + ' ' + strengthUnitLabel() + '<br>' + (L.userSet ? t('limitsSrcUser') : t('limitsSrcDefault')) + (S.clauseRef ? ' · ' + bdiLtr(clauseLabel(S.clauseRef)) + (clauseIsC88(S.clauseRef) ? '<br>' + esc(t('c88Partial')) : '') : '') + '</div>';
+  return '<div class="note">' + t('limitsApplied') + ': ' + t('limitSingle') + ' ' + bdiLtr('≥ ' + fmtStrength(L.singleMin)) + ' · ' + t('limitAvg') + '(' + L.avgCount + ') ' + bdiLtr('≥ ' + fmtStrength(L.avgMin)) + ' ' + strengthUnitLabel() + '<br>' + (L.userSet ? t('limitsSrcUser') : t('limitsSrcDefault')) + (S.clauseRef ? ' · ' + bdiLtr(clauseLabel(S.clauseRef)) + (clauseIsC88(S.clauseRef) ? '<br>' + esc(t('c88Partial')) : '') : '') + '</div>';
 }
 function calcBatch(mix, vol, m3, cubes, mixerM3) {
   const rows = [['cement', mix.cement_kg, 'kg'], ['water', mix.water_l, 'L'], ['sand', mix.sand_kg, 'kg']];
