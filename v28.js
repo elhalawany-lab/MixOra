@@ -86,10 +86,10 @@
   // v2.13: refuse to predict when the mix sits outside the calibrated range, or when there is too little data.
   const MIN_RES = 10, MIN_MIXES = 3;
   function gateFor(v, rng, cal) {
-    const block = [], near = [];
-    if (!cal || !(cal.n > 0) || !rng || !rng.mixes) { block.push(L('مفيش نتايج مكعبات معايرة، فمفيش توقع.', 'No cube results to calibrate on, so no prediction.')); return { block, near, need: { have: 0, haveMixes: 0 } }; }
+    const block = [], near = [], out = [];
+    if (!cal || !(cal.n > 0) || !rng || !rng.mixes) { block.push(L('مفيش نتايج مكعبات معايرة، فمفيش توقع.', 'No cube results to calibrate on, so no prediction.')); return { block, near, out: [], need: { have: 0, haveMixes: 0 } }; }
     const req = [v.cem, v.wat, v.sand, v.adm, v.s1, v.s2];
-    if (req.some(x => x == null || !isFinite(x) || x < 0) || !(v.cem > 0) || !(v.wat > 0)) return { block, near, empty: true };
+    if (req.some(x => x == null || !isFinite(x) || x < 0) || !(v.cem > 0) || !(v.wat > 0)) return { block, near, out: [], empty: true };
     let need = null;
     if (cal.n < MIN_RES || cal.mixesUsed < MIN_MIXES) {
       block.push(L('المعايرة على ' + cal.n + ' نتيجة من ' + cal.mixesUsed + ' خلطة، والحد الأدنى للتوقع ' + MIN_RES + ' نتيجة و' + MIN_MIXES + ' خلطات.',
@@ -100,16 +100,8 @@
       const b = rng[key]; if (!b || !isFinite(b[0]) || !isFinite(b[1]) || val == null || !isFinite(val)) return;
       const lo = b[0], hi = b[1];
       const pad = Math.max((hi - lo) * 0.10, Math.abs(hi) * 0.05);
-      const u = unit ? ' ' + unit : '';
-      const band = lo === hi ? '(' + f1(lo) + u + ')' : '(' + f1(lo) + ' لـ ' + f1(hi) + u + ')';
-      const bandEn = lo === hi ? '(' + f1(lo) + u + ')' : '(' + f1(lo) + ' to ' + f1(hi) + u + ')';
-      if (val < lo - pad || val > hi + pad) {
-        block.push(L(label + ' ' + f1(val) + u + ' برّه مدى المعايرة ' + band + '.',
-          label + ' ' + f1(val) + u + ' is outside the calibrated range ' + bandEn + '.'));
-      } else if (val < lo || val > hi) {
-        near.push(L(label + ' ' + f1(val) + u + ' برّه آخر قيمة معايَرة ' + band + ' لكن جوه هامش الأمان.',
-          label + ' ' + f1(val) + u + ' is past the last calibrated value ' + bandEn + ' but inside the safety margin.'));
-      }
+      if (val < lo - pad || val > hi + pad) out.push({ label: label, val: val, unit: unit || '', lo: lo, hi: hi, far: true });
+      else if (val < lo || val > hi) out.push({ label: label, val: val, unit: unit || '', lo: lo, hi: hi, far: false });
     };
     chk(L('أسمنت', 'Cement'), v.cem, 'cement', L('كجم/م³', 'kg/m³'));
     chk(L('ماء', 'Water'), v.wat, 'water', L('لتر/م³', 'L/m³'));
@@ -117,7 +109,7 @@
     chk(L('رمل', 'Sand'), v.sand, 'sand', L('كجم/م³', 'kg/m³'));
     chk(L('ركام', 'Aggregate'), (v.s1 || 0) + (v.s2 || 0), 'stone', L('كجم/م³', 'kg/m³'));
     if (v.cem > 0) chk(L('نسبة ماء/أسمنت', 'w/c'), v.wat / v.cem, 'wc', '');
-    return { block, near, need };
+    return { block, near, out, need };
   }
 
   async function buildModel(temp, dens, sig) {
@@ -153,6 +145,19 @@
         'You currently have <b>' + n + '</b> result readings from <b>' + m + '</b> mixes. The prediction opens at ' + MIN_RES + ' readings from at least ' + MIN_MIXES + ' different mixes, so the number rests on data rather than a guess.') + '</div>'
       + '<div class="row-actions"><button class="btn small" id="pdGoSets" type="button">' + L('سجّل نتايج مكعبات', 'Add cube results') + '</button>'
       + '<button class="btn small sec" id="pdGoMixes" type="button">' + L('الخلطات', 'Mixes') + '</button></div></div>';
+  }
+  // v3.0.2: a mix outside the calibrated band is estimated, not refused. The number is shown with a
+  // warning badge, the variables that sit outside the band, and what would sharpen it.
+  function outBadge(list) {
+    const items = list.map(function (o) {
+      const band = (o.lo === o.hi) ? f1(o.lo) : f1(o.lo) + ' لـ ' + f1(o.hi);
+      const d = o.val > o.hi ? (o.val - o.hi) : (o.lo - o.val);
+      const u = o.unit ? ' ' + o.unit : '';
+      return '<li>' + esc(o.label) + ' <b>' + f1(o.val) + u + '</b> — ' + L('المعايرة لحد ' + band + u + ' (فرق ' + f1(d) + ')', 'calibrated up to ' + band + u + ' (off by ' + f1(d) + ')') + '</li>';
+    }).join('');
+    return '<div class="msg warn" style="margin-top:8px"><b>' + L('خارج مدى المعايرة — تقدير تقريبي', 'Outside the calibrated range — rough estimate') + '</b>'
+      + '<ul class="diag" style="margin:6px 0 0;padding-inline-start:18px">' + items + '</ul>'
+      + '<div class="note" style="margin-top:6px">' + L('الثقة في الرقم أقل من الحالة اللي جوه المدى، ومداها مكتوب تحت. اللي يحسّن الدقة: نتايج مكعبات أكتر بقيم قريبة من الخلطة اللي بتتوقعها، وخلطات متنوعة في نفس النطاق عشان مدى المعايرة يتوسّع.', 'Confidence is lower than an in-range estimate and its band is shown below. To sharpen it: more cube results close to the mix you are predicting, and more mixes across this range so the calibrated band widens.') + '</div></div>';
   }
   function wireNeedCard() {
     const a = document.getElementById('pdGoSets'), b = document.getElementById('pdGoMixes');
@@ -225,8 +230,8 @@
       if (g.block.length) {
         $('#pdGate').innerHTML = '<div class="msg warn" style="margin-top:8px"><b>' + L('التوقع مقفول: ', 'Prediction is off: ') + '</b>' + g.block.map(esc).join(' ') + '</div>' + needCard(g.need);
         $('#pdOut').innerHTML = ''; // v2.13: a blocked mix never sits next to an old number
-      } else if (g.near.length) {
-        $('#pdGate').innerHTML = '<div class="msg info" style="margin-top:8px">' + g.near.map(esc).join(' ') + '</div>';
+      } else if (g.out && g.out.length) {
+        $('#pdGate').innerHTML = outBadge(g.out);
       } else $('#pdGate').innerHTML = '';
       $('#pdGo').disabled = g.block.length > 0;
     };
@@ -265,14 +270,18 @@
       if (g.block.length) { $('#pdOut').innerHTML = ''; return; }
       const c = [v.cem, 0, 0, v.wat, v.adm * dens, v.sand, v.s1 + v.s2, 2, temp];
       const r7 = oneFull(cal.P, c, 7), r28 = oneFull(cal.P, c, 28);
+      const outOfRange = !!(g.out && g.out.length);
       const warn = [];
       if (v.wat / v.cem > 0.5) warn.push(L('نسبة ماء/أسمنت ' + f1(v.wat / v.cem) + ' أعلى من النطاق اللي التقدير مبني عليه (٠٫٥)', 'w/c ' + f1(v.wat / v.cem) + ' is above the range the estimate is based on (0.5)'));
       const card = (age, r) => {
         const sdK = r.sd * KG, lo = Math.max(0, r.mean - Z95 * r.sd), hi = r.mean + Z95 * r.sd;
-        return '<div class="card"><h3>' + L('بعد ' + age + ' يوم', 'At ' + age + ' days') + '</h3>'
+        return '<div class="card">'
+          + (outOfRange ? '<div class="msg warn" style="margin:0 0 10px"><b>' + L('خارج مدى المعايرة — تقدير تقريبي', 'Outside the calibrated range — rough estimate') + '</b></div>' : '')
+          + '<h3>' + L('بعد ' + age + ' يوم', 'At ' + age + ' days') + '</h3>'
           + '<div class="kpis"><div class="kpi"><div class="big">' + f0(r.mean * KG) + '</div><small>kg/cm²</small></div><div class="kpi"><div class="big">' + f1(r.mean) + '</div><small>MPa</small></div></div>'
           + '<div class="msg info" style="margin-top:8px"><b>' + L(f0(r.mean * KG) + ' ± ' + f0(sdK) + ' كجم/سم² (95%) · من ' + cal.n + ' نتيجة و' + cal.mixesUsed + ' خلطات', f0(r.mean * KG) + ' ± ' + f0(sdK) + ' kg/cm² (95%) · from ' + cal.n + ' results and ' + cal.mixesUsed + ' mixes') + '</b>'
           + '<br>' + L('مدى الثقة: ' + f0(lo * KG) + ' – ' + f0(hi * KG) + ' كجم/سم² (' + f1(lo) + ' – ' + f1(hi) + ' MPa).', 'Confidence band: ' + f0(lo * KG) + ' to ' + f0(hi * KG) + ' kg/cm² (' + f1(lo) + ' to ' + f1(hi) + ' MPa).')
+          + (outOfRange ? '<br><b>' + L('المدى المتوقع (تقدير خشن): ' + f0(lo * KG) + ' – ' + f0(hi * KG) + ' كجم/سم²', 'Expected band (rough estimate): ' + f0(lo * KG) + ' to ' + f0(hi * KG) + ' kg/cm²') + '</b>' : '')
           + '</div></div>';
       };
       $('#pdOut').innerHTML = card(7, r7) + card(28, r28)
