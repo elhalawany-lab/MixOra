@@ -1,13 +1,12 @@
 /* MixOra CMD (c) 2026 Eng. Mahmoud Elhalawany (المهندس محمود الحلواني). All rights reserved. Proprietary software: copying, modification, redistribution, hosting or resale without written permission is prohibited. See LICENSE. */
-/* MixOra Go v2.3 theme: graphite + warm orange (no blue). Status colors stay green/orange/red/grey. */
+/* MixOra Go v3.0 theme: dark navy field (direction A) + orange accent. Status colors stay green/amber/red/blue. */
 (function(){var s=document.createElement('style');s.textContent=
-'html{--accent:#e8691e!important;--accent2:#f59e0b!important;--grad:linear-gradient(135deg,#2b2e33,#454950)!important;--bg:#f2f1ee;--line:#e3e0da;--ink:#1f2226;--mut:#6b6f76;--info:#6b6f76;--shadow:0 6px 24px rgba(31,34,38,.09)}'
-+'html[data-theme="dark"]{--bg:#151618;--card:#222427;--ink:#eeeeec;--mut:#a0a3a8;--line:#363a3f}'
-+'.badge.info,.msg.info{background:#ecebe8;color:#3f4348}'
-+'html[data-theme="dark"] .badge.info,html[data-theme="dark"] .msg.info{background:#34373b;color:#d9d9d6}'
-+'.report-doc th{background:#eceae6;color:#2b2e33}.report-doc .rep-res thead th{background:#2b2e33;border-color:#2b2e33;color:#fff}'
-+'.rep-head{border-bottom-color:#2b2e33}.rep-title,.rep-h,.rep-sig{color:#2b2e33}.rep-h{border-inline-start-color:#e8691e}'
-+'.kpi .big{background:linear-gradient(135deg,#e8691e,#f59e0b);-webkit-background-clip:text;background-clip:text}'
-+'#bottomnav button.on{color:#e8691e}'
-+'.cl-pill{white-space:normal!important;font-size:11px!important;line-height:1.4;display:inline-block;max-width:120px}.cl-t th,.cl-t td{padding-inline:4px!important}';
+"html{--accent:#F68B23!important;--accent2:#FF9E3D!important;--grad:linear-gradient(135deg,#F68B23,#FF9E3D)!important;--bg:#0B1F33;--card:#12293F;--line:#203C56;--ink:#EAF1F8;--mut:#93A9C0;--info:#7DD3FC;--shadow:0 10px 30px rgba(0,0,0,.28)}"
++"html[data-theme=\"dark\"]{--bg:#0B1F33;--card:#12293F;--ink:#EAF1F8;--mut:#93A9C0;--line:#203C56}"
++".badge.info,.msg.info{background:#12314a;color:#7DD3FC}"
++".report-doc th{background:#eceae6;color:#2b2e33}.report-doc .rep-res thead th{background:#0B1F33;border-color:#0B1F33;color:#fff}"
++".rep-head{border-bottom-color:#0B1F33}.rep-title,.rep-h,.rep-sig{color:#0B1F33}.rep-h{border-inline-start-color:#F68B23}"
++".kpi .big{background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;color:#F68B23;-webkit-text-fill-color:#F68B23}"
++"#bottomnav button.on{color:#F68B23}"
++".cl-pill{white-space:normal!important;font-size:11px!important;line-height:1.4;display:inline-block;max-width:120px}.cl-t th,.cl-t td{padding-inline:4px!important}";
 document.head.appendChild(s);})();
