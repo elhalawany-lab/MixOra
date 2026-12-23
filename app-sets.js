@@ -12,7 +12,7 @@ async function renderSets(main) {
   const bySet = indexBy(specs, 'set_id'), mixById = new Map(mixes.map(m => [m.id, m]));
   let limit = 60, showArc = false, onlyInc = false;
   // v2.13.5: a set is incomplete when some of its (non-excluded) cubes have no result yet
-  const isInc = s => { const e0 = evalSet(bySet.get(s.id) || [], mixById.get(s.mix_id)); return e0.total > 0 && e0.tested < e0.total; };
+  const isInc = s => { const e0 = evalSet(bySet.get(s.id) || [], mixById.get(s.mix_id), priorTestResults(s, mixById.get(s.mix_id), sets, specs, mixes)); return e0.total > 0 && e0.tested < e0.total; };
   const hay = s => { const mx = mixById.get(s.mix_id); return [s.label, s.project, s.date, s.notes, mx && mx.name].join(' ').toLowerCase(); };
   const draw = q => {
     $('#stAct').textContent = t('showActive') + ' (' + sets.filter(s => !s.archived).length + ')';
@@ -29,7 +29,7 @@ async function renderSets(main) {
     list.slice(0, limit).forEach(set => {
       const mix = mixById.get(set.mix_id);
       const sp = bySet.get(set.id) || [];
-      const ev = evalSet(sp, mix);
+      const ev = evalSet(sp, mix, priorTestResults(set, mix, sets, specs, mixes));
       const badge = statusBadge(ev);
       h += '<div class="list-item tap" data-set="' + set.id + '"><div class="li-main"><div class="li-title">' + bdiAr(set.label) + ' ' + badge + (set.archived ? ' <span class="badge mut">' + t('archivedBadge') + '</span>' : '') + (set.excluded ? ' <span class="badge mut">' + (S.lang === 'en' ? 'excluded' : 'مستبعد') + '</span>' : '') + '</div>'
         + '<div class="li-sub">' + bdiLtr(set.date) + ' · ' + bdiAr(mix ? mix.name : '-') + ' · ' + bdiAr(set.project || '') + ' · ' + ev.tested + '/' + ev.total + '</div></div><span>›</span></div>';
@@ -64,6 +64,7 @@ function setForm(existing) {
         + '<div class="note">' + t('specFactorNote') + '</div>')
       + '<label>' + t('mix') + '</label><select id="sfMix">' + opts + '</select>'
       + '<label>' + t('project') + '</label><input id="sfProj" value="' + esc(e.project || '') + '">'
+      + '<label>' + t('setSupplier') + '</label><input id="sfSup" value="' + esc(e.supplier || '') + '">'
       + '<label>' + t('notes') + '</label><input id="sfNotes" value="' + esc(e.notes || '') + '">'
       + '<div class="note" style="margin-top:8px;font-weight:700">' + t('freshTitle') + '</div>'
       + '<div class="grid2"><div><label>' + t('slumpMm') + '</label><input id="sfSlump" type="text" inputmode="decimal" value="' + esc(e.slump_mm != null ? e.slump_mm : '') + '"></div>'
@@ -79,14 +80,14 @@ function setForm(existing) {
       if ((!fsl.ok && !fsl.empty) || (!ftp.ok && !ftp.empty)) { toast(t('badNumber')); return; }
       const fresh = { slump_mm: fsl.ok ? fsl.value : null, temp_c: ftp.ok ? ftp.value : null, pour_time: $('#sfPTime', box).value || '' };
       if (existing) {
-        Object.assign(existing, { label, date, mix_id: $('#sfMix', box).value || null, project: $('#sfProj', box).value.trim(), notes: $('#sfNotes', box).value.trim(), diagnosis_text: $('#sfDiag', box).value.trim(), updated_at: nowIso() }, fresh);
+        Object.assign(existing, { label, date, mix_id: $('#sfMix', box).value || null, supplier: $('#sfSup', box).value.trim() || null, project: $('#sfProj', box).value.trim(), notes: $('#sfNotes', box).value.trim(), diagnosis_text: $('#sfDiag', box).value.trim(), updated_at: nowIso() }, fresh);
         await dbPut('sets', existing);
       } else {
         const cr = parseNumStrict($('#sfCount', box).value);
         if (!cr.ok && !cr.empty) { toast(t('badNumber')); return; }
         const fr = parseNumStrict($('#sfFactor', box).value);
         if (!fr.ok && !fr.empty) { toast(t('badNumber')); return; }
-        await createSet({ label, date, mix_id: $('#sfMix', box).value || null, project: $('#sfProj', box).value.trim(), notes: $('#sfNotes', box).value.trim(), diagnosis_text: $('#sfDiag', box).value.trim(), slump_mm: fresh.slump_mm, temp_c: fresh.temp_c, pour_time: fresh.pour_time, cast_count: cr.ok ? Math.max(1, Math.round(cr.value)) : 6,
+        await createSet({ label, date, mix_id: $('#sfMix', box).value || null, supplier: $('#sfSup', box).value.trim() || null, project: $('#sfProj', box).value.trim(), notes: $('#sfNotes', box).value.trim(), diagnosis_text: $('#sfDiag', box).value.trim(), slump_mm: fresh.slump_mm, temp_c: fresh.temp_c, pour_time: fresh.pour_time, cast_count: cr.ok ? Math.max(1, Math.round(cr.value)) : 6,
           ages: ($('#sfAges', box).value || '7,28').trim(), spec_shape: $('#sfShape', box).value || 'cube150', spec_factor: fr.ok ? fr.value : 1 });
       }
       closeModal(); toast(t('saved')); render();
@@ -103,16 +104,16 @@ function freshLine(set) {
   return p.join(' · ');
 }
 async function renderSetDetail(main, setId) {
-  const { set, mix, specs } = await setWithDetails(setId);
+  const { set, mix, specs, prior } = await setWithDetails(setId);
   if (!set) { go('sets'); return; }
-  const ev = evalSet(specs, mix), g = gradeMpa(mix);
+  const ev = evalSet(specs, mix, prior), g = gradeMpa(mix);
   const diags = diagnose(specs, mix);
   const badge = statusBadge(ev);
   let html = '<div class="row-actions noprint" style="margin:0 0 12px"><button class="btn sec small" id="sdBack">‹ ' + t('back') + '</button>'
     + '<button class="btn sec small" id="sdEdit">' + t('edit') + '</button><button class="btn sec small" id="sdArc">' + t(set.archived ? 'unarchive' : 'archive') + '</button><button class="btn danger small" id="sdDel">' + t('del') + '</button></div>';
   html += '<div class="card"><h2>' + bdiAr(set.label) + ' ' + badge + '</h2><div class="note" style="margin-bottom:6px">' + verifNote() + '</div><div class="note" style="margin-bottom:6px">' + t('evalPrelim') + '<br>' + t('codeRefNote') + ': ' + esc(codeRef()) + ' · ' + t('codeNotApplied') + '</div><div class="note">'
     + bdiLtr(set.date) + ' · ' + bdiAr(mix ? mix.name : '-') + (g ? ' (' + fmtStrength(g) + ' ' + strengthUnitLabel() + ')' : '')
-    + (set.project ? ' · ' + bdiAr(set.project) : '') + (set.notes ? '<br>' + bdiAr(set.notes) : '')
+    + (set.project ? ' · ' + bdiAr(set.project) : '') + (set.supplier ? ' · ' + bdiAr(set.supplier) : '') + (set.notes ? '<br>' + bdiAr(set.notes) : '')
     + (freshLine(set) ? '<br>' + freshLine(set) : '') + '</div></div>';
   html += '<div class="card"><h3>' + t('enterResults') + ' <span class="badge mut">' + ev.tested + '/' + ev.total + '</span></h3><div class="tbl"><table><thead><tr>'
     + '<th>' + t('label') + '</th><th class="n">' + t('load') + ' (' + loadUnitLabel() + ')</th><th class="n">' + t('strength') + ' (' + strengthUnitLabel() + ')</th></tr></thead><tbody>';
@@ -268,7 +269,7 @@ async function reportView(set, mix, specs, ev, diags) {
   const evalTxt = (ev.status === 'fail' ? t('failP') + (ev.findings.length ? ': ' : '') : ev.status === 'insufficient' ? t('insufficient') + (ev.findings.length ? ': ' : '') : '')
     + (ev.findings.length ? summarizeFindings(ev.findings).join(' · ') : (ev.tested ? (ev.limits && !ev.limits.userSet ? t('passDefault') : t('passP')) + ' (' + verifLabel() + ')' : t('pending')));
   const lim = ev.limits;
-  const limCells = lim ? [[t('rpLimSingle'), '>= ' + fmtStrength(lim.singleMin)], [t('rpLimAvg') + ' (' + lim.avgCount + ' ' + t('rpSamples') + ')', '>= ' + fmtStrength(lim.avgMin)], [t('rpLimOut'), '>= ' + fmtStrength(lim.outlierMin)]] : null;
+  const limCells = lim ? [[t('rpLimSingle'), '>= ' + fmtStrength(lim.singleMin)], [t('rpLimAvg') + ' (' + lim.avgCount + ' ' + t('rpSamples') + ')', '>= ' + fmtStrength(lim.avgMin)]] : null;
   const limNote = lim ? t('limitsApplied') + ' - ' + strengthUnitLabel() + '. ' + (lim.userSet ? t('limitsSrcUser') : t('limitsSrcDefault')) + (S.clauseRef ? ' - ' + clauseLabel(S.clauseRef) + (clauseIsC88(S.clauseRef) ? '. ' + t('c88Partial') : '') : '') + ' · ' + t('codeRefNote') + ': ' + codeRef() + ' (' + t('codeNotApplied') + ')' : '';
   const limTbl = lim ? '<div class="tbl"><table class="rep-lim"><thead><tr>' + limCells.map(c => '<th class="n">' + esc(c[0]) + '</th>').join('') + '</tr></thead><tbody><tr>' + limCells.map(c => '<td class="n">' + bdiLtr(c[1]) + '</td>').join('') + '</tr></tbody></table></div><div class="rep-note">' + esc(limNote) + '</div>' : '';
   const belowLine = ev.status === 'fail' ? t('rpBelow') : '';
