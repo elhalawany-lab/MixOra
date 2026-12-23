@@ -12,7 +12,7 @@ const SYNC_FILE_APP = 'mixora-sync', SYNC_FILE_VER = 1;
 const BACKUP_FILE_APP = 'mixora-backup', BACKUP_FILE_VER = 1;
 const TABLES = ['mixes', 'sets', 'specimens']; // synced with the desktop app
 const LOCAL_TABLES = ['ncrs', 'equipment', 'receiving', 'pours', 'plants', 'moisture', 'pourlogs']; // phone-local only, never synced
-const ECP_DEFAULTS = { singleTestMinRatio: 0.90, movingAvgCount: 3, movingAvgMinRatio: 0.95, outlierRatio: 0.85, minSpecimens: 2 };
+const ECP_DEFAULTS = { singleTestMinRatio: 0.90, movingAvgCount: 3, movingAvgMinRatio: 1.0, outlierRatio: 0.85, minSpecimens: 3 }; // v2.17.10: clause 8-8 values (running average >= fcu, at least 3 cubes)
 const LEGACY_CID = 'c0';
 const SET_DEFAULTS = {
   lang: 'ar', theme: 'auto', strengthUnit: 'kgcm2', loadUnit: 'ton',
@@ -104,6 +104,9 @@ function mergeSettings(raw) {
 function loadSettings() {
   try { const raw = JSON.parse(localStorage.getItem('mixora-go-settings') || '{}');
     const merged = mergeSettings(raw); if (merged.brandTitle === 'MixOra Go') merged.brandTitle = 'MixOra CMD'; // display-only: saved value untouched until user saves
+    // v2.17.10: an install that never edited the limits kept the old shipped defaults (0.95 / 2 cubes).
+    // Move those to the clause 8-8 values once; anything the user typed is left alone.
+    if (merged.ecp && !merged.ecpUserSet && merged.ecp.singleTestMinRatio === 0.90 && merged.ecp.movingAvgCount === 3 && merged.ecp.movingAvgMinRatio === 0.95 && merged.ecp.outlierRatio === 0.85 && merged.ecp.minSpecimens === 2) merged.ecp = Object.assign({}, ECP_DEFAULTS);
     // installs from before the units gate already had units chosen - grandfather them as set
     if (raw.unitsSet == null && (raw.strengthUnit != null || raw.loadUnit != null)) merged.unitsSet = true;
     return merged;
@@ -112,7 +115,7 @@ function loadSettings() {
 function saveSettings() { localStorage.setItem('mixora-go-settings', JSON.stringify(S)); }
 
 // ---------- i18n ----------
-const APP_VERSION = 'v2.17.9';
+const APP_VERSION = 'v2.17.10';
 function t(k) { return (STR[S.lang] && STR[S.lang][k]) || STR.en[k] || k; }
 
 // ---------- helpers ----------
