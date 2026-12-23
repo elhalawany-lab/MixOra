@@ -63,7 +63,7 @@
       s28.forEach(v => g.v28.push(v));
       s.__avg28 = s28.length ? avg(s28) : null;
       sp.filter(x => x.age_days === 7).forEach(x => g.v7.push(x.strength_mpa * CF()));
-      if (g.mix) { const ev = evalSet(bySet[s.id] || [], g.mix); if (ev.status === 'pass') g.accept.pass++; else if (ev.status === 'fail') g.accept.fail++; else g.accept.other++; }
+      if (g.mix) { const ev = evalSet(bySet[s.id] || [], g.mix, priorTestResults(s, g.mix, sets, specs, mixes)); if (ev.status === 'pass') g.accept.pass++; else if (ev.status === 'fail') g.accept.fail++; else g.accept.other++; }
     });
     return { groups: Object.values(groups), noCement, mixes };
   }

@@ -78,7 +78,8 @@ function mkSpec(set_id, age, n, opts) {
 async function setWithDetails(setId) {
   const [sets, mixes, specs] = await Promise.all([dbAll('sets'), dbAll('mixes'), dbAll('specimens')]);
   const set = sets.find(s => s.id === setId);
-  return { set, mix: mixes.find(m => m.id === (set && set.mix_id)), specs: specs.filter(s => s.set_id === setId).sort((a, b) => a.age_days - b.age_days || a.n - b.n) };
+  const mix = mixes.find(m => m.id === (set && set.mix_id));
+  return { set, mix, specs: specs.filter(s => s.set_id === setId).sort((a, b) => a.age_days - b.age_days || a.n - b.n), prior: priorTestResults(set, mix, sets, specs, mixes) };
 }
 async function deleteSetDeep(setId) {
   const specs = await dbAll('specimens');
@@ -95,7 +96,7 @@ async function computeKpis() {
   sets.forEach(set => {
     const mix = mixById.get(set.mix_id);
     const sp = bySet.get(set.id) || [];
-    const ev = evalSet(sp, mix);
+    const ev = evalSet(sp, mix, priorTestResults(set, mix, sets, specs, mixes));
     if (ev.status === 'pass' || ev.status === 'fail') { evald++; if (ev.status === 'pass') pass++; }
     if (mix) {
       const g28 = sp.filter(s => s.age_days === 28 && s.strength_mpa != null).map(s => s.strength_mpa);

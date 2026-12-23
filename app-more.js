@@ -109,7 +109,6 @@ async function renderMore(main) {
     + '<div class="grid2"><div><label>' + t('ecSingle') + '</label><input id="ecS" type="text" inputmode="decimal" value="' + S.ecp.singleTestMinRatio + '"></div>'
     + '<div><label>' + t('ecCount') + '</label><input id="ecC" type="text" inputmode="numeric" value="' + S.ecp.movingAvgCount + '"></div>'
     + '<div><label>' + t('ecAvg') + '</label><input id="ecM" type="text" inputmode="decimal" value="' + S.ecp.movingAvgMinRatio + '"></div>'
-    + '<div><label>' + t('ecOut') + '</label><input id="ecO" type="text" inputmode="decimal" value="' + S.ecp.outlierRatio + '"></div>'
     + '<div><label>' + t('ecMin') + '</label><input id="ecN" type="text" inputmode="numeric" value="' + S.ecp.minSpecimens + '"></div>'
     + '<div><label>m3 / set</label><input id="ecM3" type="text" inputmode="numeric" value="' + S.m3PerSet + '"></div></div>'
     + '<h3>' + t('sgTitle') + (S.matSGEst ? ' <span class="badge warn">' + t('sgEst') + '</span>' : '') + '</h3>'
@@ -270,14 +269,13 @@ async function renderMore(main) {
     S.strengthUnit = $('#stSU').value; S.loadUnit = $('#stLU').value;
     S.brandTitle = $('#stBrand').value.trim() || 'MixOra CMD'; S.brandSub = $('#stBrandSub').value.trim(); setActiveCompanyName($('#stCompany').value.trim());
     S.accent = $('#stAccent').value || '#4f46e5';
-    const ecpIn = { singleTestMinRatio: parseNumStrict($('#ecS').value), movingAvgCount: parseNumStrict($('#ecC').value), movingAvgMinRatio: parseNumStrict($('#ecM').value), outlierRatio: parseNumStrict($('#ecO').value), minSpecimens: parseNumStrict($('#ecN').value) };
+    const ecpIn = { singleTestMinRatio: parseNumStrict($('#ecS').value), movingAvgCount: parseNumStrict($('#ecC').value), movingAvgMinRatio: parseNumStrict($('#ecM').value), minSpecimens: parseNumStrict($('#ecN').value) };
     const m3r = parseNumStrict($('#ecM3').value);
     if (Object.keys(ecpIn).some(k => !ecpIn[k].ok && !ecpIn[k].empty) || (!m3r.ok && !m3r.empty)) { toast(t('badNumber')); return; }
     S.ecp = {
       singleTestMinRatio: ecpIn.singleTestMinRatio.ok ? ecpIn.singleTestMinRatio.value : ECP_DEFAULTS.singleTestMinRatio,
       movingAvgCount: ecpIn.movingAvgCount.ok ? Math.round(ecpIn.movingAvgCount.value) : ECP_DEFAULTS.movingAvgCount,
       movingAvgMinRatio: ecpIn.movingAvgMinRatio.ok ? ecpIn.movingAvgMinRatio.value : ECP_DEFAULTS.movingAvgMinRatio,
-      outlierRatio: ecpIn.outlierRatio.ok ? ecpIn.outlierRatio.value : ECP_DEFAULTS.outlierRatio,
       minSpecimens: ecpIn.minSpecimens.ok ? Math.round(ecpIn.minSpecimens.value) : ECP_DEFAULTS.minSpecimens
     };
     // limits count as user-entered only once they differ from the shipped defaults

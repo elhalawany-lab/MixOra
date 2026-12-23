@@ -14,8 +14,8 @@
   const r2 = (v, dp) => (v == null || !isFinite(v)) ? null : fmtNum(v, dp);
 
   // ---- share-safe payload: group info + specimen results + status. No prices, notes, photos, cores, diagnosis. ----
-  function buildPayload(set, mix, specs) {
-    const ev = evalSet(specs, mix), g = gradeMpa(mix), groups = groupByAge(specs);
+  function buildPayload(set, mix, specs, prior) {
+    const ev = evalSet(specs, mix, prior), g = gradeMpa(mix), groups = groupByAge(specs);
     const ages = Object.keys(groups).map(Number).sort((a, b) => a - b).map(age => {
       const list = groups[age].slice().sort((a, b) => a.n - b.n);
       const vals = groupStrengths(list);
@@ -34,8 +34,8 @@
   }
   async function pushSet(setId, force) {
     const all = load(), rec = all[setId]; if (!rec || rec.pendingUnpub) return false;
-    const { set, mix, specs } = await setWithDetails(setId); if (!set) return false;
-    const data = buildPayload(set, mix, specs), h = JSON.stringify(data);
+    const { set, mix, specs, prior } = await setWithDetails(setId); if (!set) return false;
+    const data = buildPayload(set, mix, specs, prior), h = JSON.stringify(data);
     if (!force && rec.hash === h) return true;
     await post('/api/publish', { id: rec.id, token: rec.token, data });
     const cur = load(); if (cur[setId]) { cur[setId].hash = h; cur[setId].at = new Date().toISOString(); delete cur[setId].dirty; save(cur); }

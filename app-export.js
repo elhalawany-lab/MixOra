@@ -9,7 +9,7 @@ async function excelExport() {
   sets.forEach(set => {
     const mix = mixes.find(m => m.id === set.mix_id);
     const sp = specs.filter(s => s.set_id === set.id);
-    const ev = evalSet(sp, mix);
+    const ev = evalSet(sp, mix, priorTestResults(set, mix, sets, specs, mixes));
     setRows.push([set.label, set.date, set.project || '', mix ? mix.name : '', gradeMpa(mix) || '', sp.length, ev.tested,
       ev.status === 'pass' ? (ev.limits && !ev.limits.userSet ? t('passDefault') : t('passP')) : ev.status === 'fail' ? t('failP') : t(ev.status)]);
   });
