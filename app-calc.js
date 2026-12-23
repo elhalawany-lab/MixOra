@@ -8,23 +8,28 @@ function testResultOf(specs, discardPct) {
   const ca = cubeAverage(vals, discardPct == null ? 20 : discardPct);
   return ca.ok ? ca.average : null;
 }
-// v2.17.10: the 8-8 running average and the 5% share are judged on test results of the same grade that came
-// before this set, oldest first. The app has no supplier field, so the grade is what groups them.
+// v2.17.11: the 8-8 running average is judged on results of the same grade and the same supplier/contractor;
+// the 5% share is judged on every result of the same grade, whatever the supplier. Oldest first.
+// { same: [...], grade: [...] }
 function priorTestResults(set, mix, sets, specs, mixes) {
   const g = gradeMpa(mix);
-  if (!set || !g) return [];
+  const out = { same: [], grade: [] };
+  if (!set || !g) return out;
   const bySet = indexBy(specs || [], 'set_id');
   const mixById = new Map((mixes || []).map(m => [m.id, m]));
   const keyOf = s => String(s.date || '') + '|' + String(s.created_at || '');
-  // ECP 203-2025 بند ٨-٨: المقارنة على نفس الرتبة ولنفس المورد/المقاول، وخانة المورد فاضية = تجميع على الرتبة.
   const supOf = r => String(r.supplier || '').trim().toLowerCase();
   const cur = keyOf(set);
-  return (sets || [])
-    .filter(s => s.id !== set.id && !s.archived && !s.excluded && keyOf(s) < cur && supOf(s) === supOf(set))
+  const gradePrior = (sets || [])
+    .filter(s => s.id !== set.id && !s.archived && !s.excluded && keyOf(s) < cur)
     .filter(s => { const m = mixById.get(s.mix_id); return !!m && gradeMpa(m) === g; })
-    .sort((a, b) => keyOf(a) < keyOf(b) ? -1 : 1)
-    .map(s => testResultOf(bySet.get(s.id) || []))
-    .filter(v => v != null && isFinite(v));
+    .sort((a, b) => keyOf(a) < keyOf(b) ? -1 : 1);
+  const resOf = s => testResultOf(bySet.get(s.id) || []);
+  // ECP 203-2025 بند ٨-٨: نسبة الـ٥٪ على «العدد الكلي للاختبارات» لنفس الرتبة، من غير شرط المورد.
+  out.grade = gradePrior.map(resOf).filter(v => v != null && isFinite(v));
+  // ECP 203-2025 بند ٨-٨: المتوسط مع الاختبارين السابقين لنفس الرتبة ولنفس المورد/المقاول، وخانة فاضية = تجميع على الرتبة.
+  out.same = gradePrior.filter(s => supOf(s) === supOf(set)).map(resOf).filter(v => v != null && isFinite(v));
+  return out;
 }
 function evalSet(specs, mix, prior) {
   specs = specs.filter(sp => !sp.excluded); // v2.12.3: cubes excluded with a note stay stored but are not judged
@@ -35,7 +40,11 @@ function evalSet(specs, mix, prior) {
   if (!tested) return { status: 'pending', findings, tested, total };
   if (!mix || !g) { findings.push({ key: 'noGrade', age: '-', note: '' }); return { status: 'insufficient', findings, tested, total }; }
   let failed = false, insuff = false;
-  const hist = (prior || []).filter(v => v != null && isFinite(v));
+  // prior: { same, grade } من priorTestResults، أو مصفوفة قديمة = نفس المورد والرتبة.
+  const priorSame = (prior && prior.same) || (Array.isArray(prior) ? prior : []);
+  const priorGrade = (prior && prior.grade) || priorSame;
+  const hist = (priorSame || []).filter(v => v != null && isFinite(v));
+  const histGrade = (priorGrade || []).filter(v => v != null && isFinite(v));
   Object.keys(groups).forEach(age => {
     if (parseInt(age) < 28) return; // acceptance is judged on 28-day results only
     const list = groups[age].filter(sp => sp.strength_mpa != null).sort((a, b) => a.n - b.n);
@@ -57,12 +66,13 @@ function evalSet(specs, mix, prior) {
       if (m < g * e.movingAvgMinRatio) { findings.push({ key: 'avgLow', age, note: fmtStrength(m) + ' ' + strengthUnitLabel() }); failed = true; }
     }
     // ECP 203-2025 بند ٨-٨: نسبة الاختبارات اللي تحت المقاومة المميزة ما تزيدش عن ٥٪ من العدد الكلي للاختبارات.
-    const below = seq.filter(x => x < g).length, share = below / seq.length * 100;
-    if (share > 5) { findings.push({ key: 'shareLow', age, note: below + '/' + seq.length + ' = ' + fmtNum(share, 1) + ' %' }); failed = true; }
+    const allSeq = histGrade.concat([res.average]);
+    const below = allSeq.filter(x => x < g).length, share = below / allSeq.length * 100;
+    if (share > 5) { findings.push({ key: 'shareLow', age, note: below + '/' + allSeq.length + ' = ' + fmtNum(share, 1) + ' %' }); failed = true; }
   });
   const has28 = Object.keys(groups).some(a => parseInt(a) >= 28 && groups[a].some(sp => sp.strength_mpa != null));
   const status = failed ? 'fail' : insuff ? 'insufficient' : (!has28 || tested < total ? 'pending' : 'pass');
-  const limits = g ? { singleMin: g * e.singleTestMinRatio, avgMin: g * e.movingAvgMinRatio, avgCount: e.movingAvgCount, priorCount: hist.length, userSet: !!S.ecpUserSet } : null;
+  const limits = g ? { singleMin: g * e.singleTestMinRatio, avgMin: g * e.movingAvgMinRatio, avgCount: e.movingAvgCount, priorCount: hist.length, priorGradeCount: histGrade.length, userSet: !!S.ecpUserSet } : null;
   return { status, findings, tested, total, limits, has28 };
 }
 
