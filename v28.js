@@ -200,8 +200,8 @@
       const insideTxt = sc && sc.withinSd != null ? L(' · التشتت جوه الصبّة الواحدة ' + f0(sc.withinSd * KG) + ' كجم/سم²', ' · scatter inside one pour ' + f0(sc.withinSd * KG) + ' kg/cm²') : '';
       if (sc) {
         if (sc.worst3 && sc.sd != null) {
-          h += '<div class="msg ' + (sc.high ? 'warn' : 'ok') + '"><b>' + L('تشتت الصبّات (٢٨ يوم) جوه نفس الخلطة: ' + f0(sc.sd * KG) + ' كجم/سم² (' + f1(sc.cv) + '%) · ' + sc.pours + ' صبّة في ' + sc.mixes + ' خلطة',
-              'Between-pour scatter (28-day) within the same mix: ' + f0(sc.sd * KG) + ' kg/cm² (' + f1(sc.cv) + '%) · ' + sc.pours + ' pours across ' + sc.mixes + ' mixes') + '</b>'
+          h += '<div class="msg ' + (sc.high ? 'warn' : 'ok') + '"><b>' + L('تشتت الصبّات (٢٨ يوم) جوه نفس الخلطة: ' + f0(sc.sd * KG) + ' كجم/سم² (' + f1(sc.cv) + '%) · ' + sc.pours3 + ' صبّة في ' + sc.mixes + ' خلطة',
+              'Between-pour scatter (28-day) within the same mix: ' + f0(sc.sd * KG) + ' kg/cm² (' + f1(sc.cv) + '%) · ' + sc.pours3 + ' pours across ' + sc.mixes + ' mixes') + '</b>'
             + '<br>' + L('أعلى تشتت: ' + (sc.worst3.name || '-') + ' ' + f1(sc.worst3.cv) + '% على ' + sc.worst3.pours + ' صبّة' + insideTxt,
               'Widest: ' + (sc.worst3.name || '-') + ' at ' + f1(sc.worst3.cv) + '% over ' + sc.worst3.pours + ' pours' + insideTxt)
             + (sc.high ? '<br>' + L('التشتت بين الصبّات عالي: ' + f1(sc.worst3.cv) + '% ≥ ' + sc.limitCv + '%. ده بيوسّع مدى الثقة في التوقع، ومصدره اختلاف ظروف الصبّات نفسها (شحنة أسمنت، رطوبة، عربية، معالجة). راجع ظروف كل صبّة قبل ما تعتمد على رقم التوقع. النسبة دي محسوبة من نتايجك، ومش حد من الكود.',
