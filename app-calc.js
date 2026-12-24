@@ -371,7 +371,7 @@ function pourScatter(rows, age) {
     const a = m.pours.get(r.pourKey) || []; a.push(r.y); m.pours.set(r.pourKey, a);
     byMix.set(k, m);
   });
-  let ss = 0, wn = 0, poursAll = 0, cvW = 0, cvN = 0, varSum = 0, varN = 0, worst = null;
+  let ss = 0, wn = 0, poursAll = 0, cvW = 0, cvN = 0, varSum = 0, varN = 0, worst = null, worst3 = null;
   const perMix = [];
   byMix.forEach(m => {
     const means = [];
@@ -379,19 +379,24 @@ function pourScatter(rows, age) {
       const mu = avg(vals); means.push(mu);
       if (vals.length >= 2) vals.forEach(v => { ss += (v - mu) * (v - mu); wn++; });
     });
+    if (means.length < 2) return;                 // صبّة واحدة = مفيش تشتت يتحسب
     poursAll += means.length;
-    if (means.length < 2) return;
     const mu = avg(means);
     const sd = Math.sqrt(means.reduce((a, v) => a + (v - mu) * (v - mu), 0) / (means.length - 1));
     const cv = mu > 0 ? sd / mu * 100 : null;
-    varSum += sd * sd; varN++;
-    if (cv != null) { cvW += cv * means.length; cvN += means.length; }
     const rec = { name: m.name, pours: means.length, mean: mu, sd: sd, cv: cv };
     perMix.push(rec);
     if (cv != null && (!worst || cv > worst.cv)) worst = rec;
+    // الحكم على التشتت بيتاخد من ٣ صبات على الأقل لنفس الخلطة — صبّتين مش كفاية لتقدير انحراف معياري
+    if (means.length >= 3) {
+      varSum += sd * sd; varN++;
+      if (cv != null) { cvW += cv * means.length; cvN += means.length; }
+      if (cv != null && (!worst3 || cv > worst3.cv)) worst3 = rec;
+    }
   });
   const sd = varN ? Math.sqrt(varSum / varN) : null;
   const cv = cvN ? cvW / cvN : null;
-  return { pours: poursAll, mixes: varN, sd: sd, cv: cv, withinSd: wn ? Math.sqrt(ss / wn) : null, worst: worst, perMix: perMix,
-    high: (cv != null && (cv >= POUR_SCATTER_CV || (worst && worst.cv >= POUR_SCATTER_CV))), limitCv: POUR_SCATTER_CV };
+  return { pours: poursAll, mixes: varN, sd: sd, cv: cv, withinSd: wn ? Math.sqrt(ss / wn) : null,
+    worst: worst, worst3: worst3, perMix: perMix,
+    high: (cv != null && worst3 != null && (cv >= POUR_SCATTER_CV || worst3.cv >= POUR_SCATTER_CV)), limitCv: POUR_SCATTER_CV };
 }

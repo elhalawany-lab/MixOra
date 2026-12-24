@@ -197,18 +197,22 @@
         + (sk ? '<br>' + L('مستبعد: ', 'Left out: ') + sk + '.' : '') + '</div>';
       // v2.20.0: تشتت الصبّات — بين صبّات نفس الخلطة، محسوب من نتايجك أنت؛ الحد 10% عرض في التطبيق ومش حد من الكود
       const sc = cal.scat;
+      const insideTxt = sc && sc.withinSd != null ? L(' · التشتت جوه الصبّة الواحدة ' + f0(sc.withinSd * KG) + ' كجم/سم²', ' · scatter inside one pour ' + f0(sc.withinSd * KG) + ' kg/cm²') : '';
       if (sc) {
-        if (sc.sd != null && sc.worst) {
+        if (sc.worst3 && sc.sd != null) {
           h += '<div class="msg ' + (sc.high ? 'warn' : 'ok') + '"><b>' + L('تشتت الصبّات (٢٨ يوم) جوه نفس الخلطة: ' + f0(sc.sd * KG) + ' كجم/سم² (' + f1(sc.cv) + '%) · ' + sc.pours + ' صبّة في ' + sc.mixes + ' خلطة',
               'Between-pour scatter (28-day) within the same mix: ' + f0(sc.sd * KG) + ' kg/cm² (' + f1(sc.cv) + '%) · ' + sc.pours + ' pours across ' + sc.mixes + ' mixes') + '</b>'
-            + '<br>' + L('أعلى تشتت: ' + (sc.worst.name || '-') + ' ' + f1(sc.worst.cv) + '% على ' + sc.worst.pours + ' صبّة' + (sc.withinSd != null ? ' · التشتت جوه الصبّة الواحدة ' + f0(sc.withinSd * KG) + ' كجم/سم²' : ''),
-              'Widest: ' + (sc.worst.name || '-') + ' at ' + f1(sc.worst.cv) + '% over ' + sc.worst.pours + ' pours' + (sc.withinSd != null ? ' · scatter inside one pour ' + f0(sc.withinSd * KG) + ' kg/cm²' : ''))
-            + (sc.high ? '<br>' + L('التشتت بين الصبّات عالي: ' + f1(sc.worst.cv) + '% ≥ ' + sc.limitCv + '%. ده بيوسّع مدى الثقة في التوقع، ومصدره اختلاف ظروف الصبّات نفسها (شحنة أسمنت، رطوبة، عربية، معالجة). راجع ظروف كل صبّة قبل ما تعتمد على رقم التوقع. النسبة دي محسوبة من نتايجك، ومش حد من الكود.',
-              'Between-pour scatter is high: ' + f1(sc.worst.cv) + '% >= ' + sc.limitCv + '%. It widens the prediction band, and it comes from the pours themselves (cement lot, moisture, truck, curing). Check each pour before relying on the number. This percentage is computed from your own results; it is not a code limit.') : '')
+            + '<br>' + L('أعلى تشتت: ' + (sc.worst3.name || '-') + ' ' + f1(sc.worst3.cv) + '% على ' + sc.worst3.pours + ' صبّة' + insideTxt,
+              'Widest: ' + (sc.worst3.name || '-') + ' at ' + f1(sc.worst3.cv) + '% over ' + sc.worst3.pours + ' pours' + insideTxt)
+            + (sc.high ? '<br>' + L('التشتت بين الصبّات عالي: ' + f1(sc.worst3.cv) + '% ≥ ' + sc.limitCv + '%. ده بيوسّع مدى الثقة في التوقع، ومصدره اختلاف ظروف الصبّات نفسها (شحنة أسمنت، رطوبة، عربية، معالجة). راجع ظروف كل صبّة قبل ما تعتمد على رقم التوقع. النسبة دي محسوبة من نتايجك، ومش حد من الكود.',
+              'Between-pour scatter is high: ' + f1(sc.worst3.cv) + '% >= ' + sc.limitCv + '%. It widens the prediction band, and it comes from the pours themselves (cement lot, moisture, truck, curing). Check each pour before relying on the number. This percentage is computed from your own results; it is not a code limit.') : '')
             + '</div>';
+        } else if (sc.worst) {
+          h += '<div class="msg info">' + L('تشتت الصبّات لسه مبدئي: أعلى حاجة عندك ' + (sc.worst.name || '-') + ' ' + f1(sc.worst.cv) + '% على ' + sc.worst.pours + ' صبّة' + insideTxt + '. الحكم على التشتت بيتاخد من ٣ صبّات على الأقل لنفس الخلطة، لأن صبّتين مش كفاية لتقدير الانحراف المعياري.',
+            'Between-pour scatter is still preliminary: the widest is ' + (sc.worst.name || '-') + ' at ' + f1(sc.worst.cv) + '% over ' + sc.worst.pours + ' pours' + insideTxt + '. The verdict needs at least 3 pours of the same mix, because two pours cannot give a standard deviation.') + '</div>';
         } else {
-          h += '<div class="msg info">' + L('تشتت الصبّات بيتحسب لما يبقى عندك صبّتين على الأقل لنفس الخلطة بنتايج ٢٨ يوم. عندك ' + sc.pours + ' صبّة بنتايج ٢٨ يوم، ولسه مفيش خلطة ليها صبّتين.',
-            'Between-pour scatter needs at least two pours of the same mix with 28-day results. You have ' + sc.pours + ' pours with 28-day results and no mix with two pours yet.') + '</div>';
+          h += '<div class="msg info">' + L('تشتت الصبّات بيتحسب لما يبقى عندك صبّتين على الأقل لنفس الخلطة بنتايج ٢٨ يوم. عندك ' + sc.pours + ' صبّة، كل خلطة فيها صبّة واحدة.',
+            'Between-pour scatter needs at least two pours of the same mix with 28-day results. You have ' + sc.pours + ' pours, each mix with a single pour.') + '</div>';
         }
       }
       if (cal.hold) h += '<div class="note">' + L('الخطأ ده استكشافي مش متحقق: محسوب بشيل صبّة كاملة كل مرة وتوقعها من الباقي (' + cal.hold.pours + ' صبّة، ' + cal.hold.n + ' نقطة). متوسط الخطأ ' + f0(cal.hold.rmse * KG) + ' كجم/سم² (' + f1(cal.hold.rmse) + ' MPa).', 'This error is exploratory, not validated: measured by holding out one whole pour at a time and predicting it from the rest (' + cal.hold.pours + ' pours, ' + cal.hold.n + ' points). Average error ' + f0(cal.hold.rmse * KG) + ' kg/cm² (' + f1(cal.hold.rmse) + ' MPa).') + '</div>';
