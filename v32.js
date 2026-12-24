@@ -87,14 +87,14 @@
     'قواعد: ابدأ فورًا بكلمة «تشخيص:» من غير أي مقدمة. اكتب المقارنات بكلمات (أقل من / أعلى من) مش برموز زي < أو >. لو النتيجة المحسوبة فيها «مخالف للحدود» فالتحذير لازم يقول إن النتيجة خارج حدود القبول وإن القرار للمهندس المسؤول. ٣ نقاط تشخيص بالظبط، وكل نقطة سطر واحد قصير. لو النتيجة داخل الحدود قول كده بصراحة وما تخترعش مشكلة. التحذير سطر واحد قصير، ولو مفيش تحذير اكتب «تحذير: لا يوجد». اذكر البند المرجعي مرة واحدة على الأكثر ولو البيانات فيها بند بس. متطلبش أي بيانات شخصية، ومتذكرش أسماء شركات أو مشاريع أو أشخاص، ومتكتبش أي خاتمة، وكل نقطة سطر واحد مختصر من غير تكرار نفس الكلام. خُد النقاط من «ملاحظات التقييم» و«التشخيص المحلي» اللي في البيانات، ومتكتبش أي مقارنة أو رقم مش موجود فيها، ولو قيمة مش موجودة سيبها من غير رقم.'
   ].join('\n');
 
-  async function askGroq(key, text) {
+  async function askGroq(key, text, sys) {
     const t0 = Date.now();
     let res;
     try {
       res = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-        body: JSON.stringify({ model: MODEL, temperature: 0.2, max_tokens: 1400, reasoning_effort: 'low', messages: [{ role: 'system', content: SYS }, { role: 'user', content: text }] })
+        body: JSON.stringify({ model: MODEL, temperature: 0.2, max_tokens: 1400, reasoning_effort: 'low', messages: [{ role: 'system', content: sys || SYS }, { role: 'user', content: text }] })
       });
     } catch (e) {
       const err = new Error('net'); err.net = true; throw err;
@@ -117,8 +117,8 @@
       const clean = ln.replace(/^[-*•]\s*/, '').replace(/\*\*/g, '').trim();
       const head = clean.replace(/[:：]\s*$/, '').trim();
       if (/^(ال)?تشخيص$/.test(head) || /^تشخيص\s*:/.test(clean)) { mode = 'diag'; const after = clean.replace(/^تشخيص\s*[:：]\s*/, '').trim(); if (after) p.diag.push(after); return; }
-      if (/^(خطوات\s*)?(الإصلاح|الاصلاح|إصلاح|اصلاح)$/.test(head) || /^(خطوات\s*)?(الإصلاح|الاصلاح|إصلاح|اصلاح)\s*:/.test(clean)) {
-        mode = 'steps'; const after = clean.replace(/^(خطوات\s*)?(الإصلاح|الاصلاح|إصلاح|اصلاح)\s*[:：]\s*/, '').trim(); if (after) p.steps.push(after); return;
+      if (/^(خطوات\s*)?(الإصلاح|الاصلاح|إصلاح|اصلاح|التحكم|تحكم)$/.test(head) || /^(خطوات\s*)?(الإصلاح|الاصلاح|إصلاح|اصلاح|التحكم|تحكم)\s*:/.test(clean)) {
+        mode = 'steps'; const after = clean.replace(/^(خطوات\s*)?(الإصلاح|الاصلاح|إصلاح|اصلاح|التحكم|تحكم)\s*[:：]\s*/, '').trim(); if (after) p.steps.push(after); return;
       }
       if (/^تحذير\s*:/.test(clean)) { mode = 'warn'; p.warn = clean.replace(/^تحذير\s*[:：]\s*/, '').trim(); return; }
       const m = clean.match(/^[\(\[]?([0-9\u0660-\u0669]+)[\)\].\-]\s*(.+)$/);
@@ -303,4 +303,7 @@
       wireAi(card, d, ev, diags);
     } catch (e) { console.warn('groq analysis card', e); }
   };
+  // v2.19.0: the prediction and calculator screens reuse this client, the reply parser and the error messages,
+  // so all three screens speak with one voice and the key comes from the same device-only entry.
+  window.MXAI = { MODEL: MODEL, getKey: getKey, setKey: setKey, online: online, askGroq: askGroq, parseReply: parseReply, errHtml: errHtml, line: line, SYS: SYS };
 })();
