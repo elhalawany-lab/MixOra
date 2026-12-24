@@ -357,22 +357,41 @@ function pourAgeGroups(rows) {
   });
   return Array.from(m.values()).map(g => ({ pourKey: g.pourKey, pourNo: g.pourNo, mixId: g.mixId, mix: g.mix, age: g.age, n: g.vals.length, y: avg(g.vals), vals: g.vals }));
 }
-// تشتت الصبّات: الانحراف المعياري بين متوسطات الصبّات لنفس العمر، والتشتت جوه الصبّة الواحدة للمقارنة.
+// تشتت الصبّات: الانحراف المعياري بين متوسطات صبّات نفس الخلطة (مش بين خلطات مختلفة،
+// عشان الرقم يقيس اختلاف ظروف الصبّة نفسها مش فرق الرتبة). والتشتت جوه الصبّة الواحدة بيتحسب للمقارنة.
 // 10% حد عرض جوه التطبيق (مش حد من الكود) — وبيتقال صريح في الشاشة.
 const POUR_SCATTER_CV = 10;
 function pourScatter(rows, age) {
   const rs = (rows || []).filter(r => Number(r.age) === Number(age));
   if (!rs.length) return null;
-  const byPour = new Map();
-  rs.forEach(r => { const a = byPour.get(r.pourKey) || []; a.push(r.y); byPour.set(r.pourKey, a); });
-  const means = [];
-  let ss = 0, wn = 0;
-  byPour.forEach(vals => {
-    const m = avg(vals); means.push(m);
-    if (vals.length >= 2) vals.forEach(v => { ss += (v - m) * (v - m); wn++; });
+  const byMix = new Map();
+  rs.forEach(r => {
+    const k = r.mixId || '?';
+    const m = byMix.get(k) || { name: (r.mix && r.mix.name) || null, pours: new Map() };
+    const a = m.pours.get(r.pourKey) || []; a.push(r.y); m.pours.set(r.pourKey, a);
+    byMix.set(k, m);
   });
-  const mean = avg(means);
-  const sd = means.length >= 2 ? Math.sqrt(means.reduce((a, v) => a + (v - mean) * (v - mean), 0) / (means.length - 1)) : null;
-  const cv = (sd != null && mean > 0) ? sd / mean * 100 : null;
-  return { pours: means.length, results: rs.length, mean, sd, cv, withinSd: wn ? Math.sqrt(ss / wn) : null, high: (cv != null && means.length >= 3 && cv >= POUR_SCATTER_CV), limitCv: POUR_SCATTER_CV };
+  let ss = 0, wn = 0, poursAll = 0, cvW = 0, cvN = 0, varSum = 0, varN = 0, worst = null;
+  const perMix = [];
+  byMix.forEach(m => {
+    const means = [];
+    m.pours.forEach(vals => {
+      const mu = avg(vals); means.push(mu);
+      if (vals.length >= 2) vals.forEach(v => { ss += (v - mu) * (v - mu); wn++; });
+    });
+    poursAll += means.length;
+    if (means.length < 2) return;
+    const mu = avg(means);
+    const sd = Math.sqrt(means.reduce((a, v) => a + (v - mu) * (v - mu), 0) / (means.length - 1));
+    const cv = mu > 0 ? sd / mu * 100 : null;
+    varSum += sd * sd; varN++;
+    if (cv != null) { cvW += cv * means.length; cvN += means.length; }
+    const rec = { name: m.name, pours: means.length, mean: mu, sd: sd, cv: cv };
+    perMix.push(rec);
+    if (cv != null && (!worst || cv > worst.cv)) worst = rec;
+  });
+  const sd = varN ? Math.sqrt(varSum / varN) : null;
+  const cv = cvN ? cvW / cvN : null;
+  return { pours: poursAll, mixes: varN, sd: sd, cv: cv, withinSd: wn ? Math.sqrt(ss / wn) : null, worst: worst, perMix: perMix,
+    high: (cv != null && (cv >= POUR_SCATTER_CV || (worst && worst.cv >= POUR_SCATTER_CV))), limitCv: POUR_SCATTER_CV };
 }
