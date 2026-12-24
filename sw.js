@@ -1,4 +1,4 @@
-const CACHE = 'mixora-new-v11';
+const CACHE = 'mixora-new-v12';
 const PREFIX = 'mixora-new-'; // كاشات التطبيق ده بس — مش بيلمس كاش أي تطبيق تاني على نفس الدومين
 const ASSETS = ["/MixOra/", "/MixOra/index.html", "/MixOra/styles.css", "/MixOra/app.js", "/MixOra/app-strings.js", "/MixOra/app-codes.js", "/MixOra/app-calc.js", "/MixOra/app-guide.js", "/MixOra/app-data.js", "/MixOra/app-sets.js", "/MixOra/app-mixes.js", "/MixOra/app-calc-view.js", "/MixOra/app-more.js", "/MixOra/app-forms.js", "/MixOra/app-export.js", "/MixOra/app-pourlog.js", "/MixOra/v32.js", "/MixOra/v30.js", "/MixOra/v31.js", "/MixOra/logo-madkour.js", "/MixOra/extras.js", "/MixOra/v21.js", "/MixOra/v22.js", "/MixOra/v23.js", "/MixOra/v23font.js", "/MixOra/v23theme.js", "/MixOra/v24.js", "/MixOra/v25.js", "/MixOra/v26.js", "/MixOra/v27.js", "/MixOra/boxcrete-core.js", "/MixOra/boxcrete-model.js", "/MixOra/v28.js", "/MixOra/v29.js", "/MixOra/mixora-mark.js", "/MixOra/jsQR.min.js", "/MixOra/manifest.webmanifest", "/MixOra/icon-192.png", "/MixOra/icon-512.png", "/MixOra/icon-512-maskable.png", "/MixOra/apple-touch-icon.png", "/MixOra/favicon-32.png"];
 self.addEventListener('install', e => {
