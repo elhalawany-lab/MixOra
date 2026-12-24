@@ -243,7 +243,12 @@
       gate.innerHTML = h;
       const cfg = gate.querySelector('#mxAiCfg');
       if (cfg) cfg.onclick = () => go('more');
-      btn.disabled = !(has && net && data);
+      const ok = has && net && data;
+      btn.disabled = !ok;
+      // a disabled button must look disabled, not just refuse the tap
+      btn.style.opacity = ok ? '1' : '.5';
+      btn.style.filter = ok ? '' : 'grayscale(.55)';
+      btn.style.boxShadow = ok ? '' : 'none';
     };
     state();
     window.addEventListener('online', state);
