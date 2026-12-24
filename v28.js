@@ -24,11 +24,7 @@
   async function calRows() {
     const [mixes, sets, specs] = await Promise.all([dbAll('mixes'), dbAll('sets'), dbAll('specimens')]);
     const mm = new Map(mixes.map(m => [m.id, m])), sm = new Map(sets.map(s => [s.id, s]));
-    const rows = [], rowsU = [], skip = { nomix: 0, shape: 0, extwater: 0, adm2: 0, missing: 0, excl: 0 };
-    // v2.12.3: a set that stores one averaged reading standing for several cubes carries the weight of those cubes
-    const perSet = {};
-    specs.forEach(sp => { if (sp.strength_mpa != null) perSet[sp.set_id] = (perSet[sp.set_id] || 0) + 1; });
-    let nRes = 0;
+    const res = [], skip = { nomix: 0, shape: 0, extwater: 0, adm2: 0, missing: 0, excl: 0 };
     specs.forEach(sp => {
       if (sp.strength_mpa == null || !(sp.age_days > 0)) return;
       const st = sm.get(sp.set_id); if (!st) return;
@@ -36,13 +32,13 @@
       if ((sp.shape || 'cube150') !== 'cube150' || (sp.factor != null && Number(sp.factor) !== 1)) { skip.shape++; return; }
       const mx = mm.get(st.mix_id), pr = mixProblem(mx);
       if (pr) { skip[pr]++; return; }
-      nRes++;
-      const cc = Number(st.cast_count) || 1;
-      const w = (perSet[sp.set_id] === 1 && cc > 1) ? Math.min(6, cc) : 1;
-      rowsU.push({ mix: mx, age: sp.age_days, y: sp.strength_mpa });
-      for (let k = 0; k < w; k++) rows.push({ mix: mx, age: sp.age_days, y: sp.strength_mpa });
+      // v2.20.0: كل نتيجة بتاخد صبّتها. السجل اللي مش مربوط بصبّة بيتعامل كصبّة لوحده.
+      res.push({ mix: mx, mixId: mx.id, age: Number(sp.age_days), y: sp.strength_mpa, set: st, pourKey: pourKeyOf(st), pourNo: st.pour_no || null, linked: !!(st.pour_id || st.pour_no) });
     });
-    return { rows, rowsU, skip, mixes, nRes };
+    // v2.20.0: أساس المعايرة بقى الصبّة — متوسط واحد لكل صبّة في كل عمر.
+    const rows = pourAgeGroups(res);
+    const pours = [...new Set(res.map(r => r.pourKey))];
+    return { rows, rowsU: res, skip, mixes, nRes: res.length, nPours: pours.length, nLinked: res.filter(r => r.linked).length };
   }
 
   function fit(rows, temp, dens) {
@@ -65,7 +61,7 @@
     let h = 0;
     const mix = s => { for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; };
     specs.forEach(sp => mix(String(sp.strength_mpa == null ? '' : sp.strength_mpa) + '|' + sp.age_days + '|' + sp.set_id + '|' + (sp.excluded ? 1 : 0) + '|' + sp.shape));
-    sets.forEach(st => mix(st.id + '|' + (st.mix_id || '') + '|' + (st.excluded ? 1 : 0)));
+    sets.forEach(st => mix(st.id + '|' + (st.mix_id || '') + '|' + (st.excluded ? 1 : 0) + '|' + (st.pour_id || '') + '|' + (st.pour_no || '')));
     return specs.length + '.' + sets.length + '.' + h;
   }
   // v2.13: the range the model was actually calibrated on, per input, in the units the form uses.
@@ -114,17 +110,22 @@
 
   async function buildModel(temp, dens, sig) {
     const key = temp + '|' + dens + '|' + (sig || ''); if (CAL && CALKEY === key) return CAL;
-    const { rows, rowsU, skip, mixes, nRes } = await calRows();
-    // observed error when a whole mix is held out (the only test that treats a mix as new)
-    const ids = [...new Set(rows.map(r => r.mix.id))]; let hold = null;
-    if (ids.length >= 3) {
+    const { rows, rowsU, skip, mixes, nRes, nPours, nLinked } = await calRows();
+    // v2.20.0: الخطأ الملاحظ بيتقاس بشيل صبّة كاملة كل مرة (المعايرة بقت على مستوى الصبّة).
+    const pk = [...new Set(rows.map(r => r.pourKey))]; let hold = null;
+    if (pk.length >= 3) {
+      const MAXF = 20, step = Math.max(1, Math.ceil(pk.length / MAXF)), folds = pk.filter((_, i) => i % step === 0);
       const errs = [];
-      // error is measured on each real result once (the averaged readings are weighted for the fit, not for the error)
-      ids.forEach(id => { const P = fit(rows.filter(r => r.mix.id !== id), temp, dens); rowsU.filter(r => r.mix.id === id).forEach(r => errs.push(one(P, raw9(r.mix, temp, dens), r.age) - r.y)); });
-      hold = { rmse: Math.sqrt(errs.reduce((s, v) => s + v * v, 0) / errs.length), n: errs.length, mixes: ids.length };
+      folds.forEach(k => {
+        const tr = rows.filter(r => r.pourKey !== k), te = rows.filter(r => r.pourKey === k);
+        if (!tr.length || !te.length) return;
+        const P = fit(tr, temp, dens);
+        te.forEach(r => errs.push(one(P, raw9(r.mix, temp, dens), r.age) - r.y));
+      });
+      if (errs.length) hold = { rmse: Math.sqrt(errs.reduce((s, v) => s + v * v, 0) / errs.length), n: errs.length, pours: folds.length, kind: 'pour' };
     }
     const P = fit(rows, temp, dens);
-    CAL = { P, n: (nRes || rows.length), nRows: rows.length, mixesUsed: ids.length, skip, mixes, hold, rng: calRanges(rowsU), sig: sig || '' };
+    CAL = { P, n: (nRes || rows.length), nRows: rows.length, mixesUsed: [...new Set(rows.map(r => r.mix.id))].length, nPours, nLinked, skip, mixes, hold, scat: pourScatter(rowsU, 28), rng: calRanges(rowsU), sig: sig || '' };
     CALKEY = key; CALSIG = sig || '';
     return CAL;
   }
@@ -190,12 +191,25 @@
     const calCard = () => {
       const k = cal.skip, sk = Object.keys(k).filter(x => k[x] > 0).map(x => k[x] + ' ' + why[x]).join(L('، ', ', '));
       let h = '<h3>' + L('التقدير مبني على إيه', 'What the estimate is based on') + '</h3><div class="note">'
-        + L('معايرة على ' + cal.n + ' نتيجة مكعب من ' + cal.mixesUsed + ' خلطة (مكعب 150 فقط، بحرارة معالجة ' + temp + '°م مفترضة لكل النتايج).', 'Calibrated on ' + cal.n + ' cube results from ' + cal.mixesUsed + ' mixes (150 mm cubes only, assumed curing temperature ' + temp + '°C for all results).')
-        + (cal.nRows && cal.nRows !== cal.n ? '<br>' + L('النتايج المتوسطة المحفوظة كقراءة واحدة (متوسط ٣ مكعبات) بتتوزن بعدد مكعباتها في المعايرة.', 'Averaged readings stored as one value (the mean of 3 cubes) are weighted by their cube count in the calibration.') : '')
-        + (sk ? '<br>' + L('مستبعد: ', 'Left out: ') + sk + '.' : '') + '<br>';
-      if (cal.hold) h += L('الخطأ ده استكشافي مش متحقق: محسوب على نفس الـ' + cal.hold.n + ' نتيجة والـ' + cal.hold.mixes + ' خلطات اللي اتعايرت عليهم الإعدادات، فهو أفضل توفيق مش دقة معتمدة. متوسط الخطأ ' + f0(cal.hold.rmse * KG) + ' كجم/سم² (' + f1(cal.hold.rmse) + ' MPa).', 'This error is exploratory, not validated: it is measured on the same ' + cal.hold.n + ' results from ' + cal.hold.mixes + ' mixes the settings were fitted on, so it is the best fit, not verified accuracy. Average error ' + f0(cal.hold.rmse * KG) + ' kg/cm² (' + f1(cal.hold.rmse) + ' MPa).');
-      else h += L('عدد الخلطات المعايَر عليها أقل من 3، فمفيش اختبار خطأ بيتعرض.', 'Fewer than 3 calibration mixes, so no error test is shown.');
-      return h + '</div>' + (recalNote ? '<div class="msg info">' + esc(recalNote) + '</div>' : '');
+        + L('معايرة على ' + cal.n + ' نتيجة مكعب من ' + cal.mixesUsed + ' خلطة و' + cal.nPours + ' صبّة (مكعب 150 فقط، بحرارة معالجة ' + temp + '°م مفترضة لكل النتايج).', 'Calibrated on ' + cal.n + ' cube results from ' + cal.mixesUsed + ' mixes and ' + cal.nPours + ' pours (150 mm cubes only, assumed curing temperature ' + temp + '°C for all results).')
+        + '<br>' + L('أساس المعايرة: قيمة واحدة لكل صبّة في كل عمر — مش كل مكعب لوحده، ومش متوسط الخلطة. صبّة فيها ١٢ مكعب مش بتتقّل ١٢ مرة على صبّة فيها ٣ مكعبات.', 'Basis: one value per pour per age - not each cube on its own and not the mix average. A pour with 12 cubes does not weigh 12 times a pour with 3.')
+        + (cal.nLinked ? '' : '<br>' + L('مفيش نتايج مربوطة بصبّة لحد دلوقتي، فكل سجل قديم بيتحسب كصبّة لوحده — نفس سلوكه قبل التحديث.', 'No results are linked to a pour yet, so each older record counts as its own pour - the same behaviour as before the update.'))
+        + (sk ? '<br>' + L('مستبعد: ', 'Left out: ') + sk + '.' : '') + '</div>';
+      // v2.20.0: تشتت الصبّات — محسوب من نتايجك أنت؛ الحد 10% عرض في التطبيق ومش حد من الكود
+      const sc = cal.scat;
+      if (sc) {
+        if (sc.pours >= 3 && sc.sd != null) {
+          h += '<div class="msg ' + (sc.high ? 'warn' : 'ok') + '"><b>' + L('تشتت الصبّات (٢٨ يوم): ' + f0(sc.sd * KG) + ' كجم/سم² (' + f1(sc.cv) + '%) بين ' + sc.pours + ' صبّة', 'Between-pour scatter (28-day): ' + f0(sc.sd * KG) + ' kg/cm² (' + f1(sc.cv) + '%) across ' + sc.pours + ' pours') + '</b>'
+            + '<br>' + L('متوسط متوسطات الصبّات ' + f0(sc.mean * KG) + ' كجم/سم²' + (sc.withinSd != null ? ' · التشتت جوه الصبّة الواحدة ' + f0(sc.withinSd * KG) + ' كجم/سم²' : ''), 'Mean of the pour means ' + f0(sc.mean * KG) + ' kg/cm²' + (sc.withinSd != null ? ' · scatter inside one pour ' + f0(sc.withinSd * KG) + ' kg/cm²' : ''))
+            + (sc.high ? '<br>' + L('التشتت بين الصبّات عالي: ' + f1(sc.cv) + '% ≥ ' + sc.limitCv + '%. ده بيوسّع مدى الثقة في التوقع، ومصدره اختلاف ظروف الصبّات نفسها (شحنة أسمنت، رطوبة، عربية، معالجة). راجع ظروف كل صبّة قبل ما تعتمد على رقم التوقع. النسبة دي محسوبة من نتايجك، ومش حد من الكود.', 'Between-pour scatter is high: ' + f1(sc.cv) + '% >= ' + sc.limitCv + '%. It widens the prediction band, and it comes from the pours themselves (cement lot, moisture, truck, curing). Check each pour before relying on the number. This percentage is computed from your own results; it is not a code limit.') : '')
+            + '</div>';
+        } else {
+          h += '<div class="msg info">' + L('التشتت بين الصبّات بيتحسب من ٣ صبّات على الأقل. عندك ' + sc.pours + ' صبّة بنتايج ٢٨ يوم، فمفيش رقم تشتت لسه.', 'Between-pour scatter needs at least 3 pours. You have ' + sc.pours + ' pours with 28-day results, so there is no scatter figure yet.') + '</div>';
+        }
+      }
+      if (cal.hold) h += '<div class="note">' + L('الخطأ ده استكشافي مش متحقق: محسوب بشيل صبّة كاملة كل مرة وتوقعها من الباقي (' + cal.hold.pours + ' صبّة، ' + cal.hold.n + ' نقطة). متوسط الخطأ ' + f0(cal.hold.rmse * KG) + ' كجم/سم² (' + f1(cal.hold.rmse) + ' MPa).', 'This error is exploratory, not validated: measured by holding out one whole pour at a time and predicting it from the rest (' + cal.hold.pours + ' pours, ' + cal.hold.n + ' points). Average error ' + f0(cal.hold.rmse * KG) + ' kg/cm² (' + f1(cal.hold.rmse) + ' MPa).') + '</div>';
+      else h += '<div class="note">' + L('عدد الصبّات المعايَر عليها أقل من 3، فمفيش اختبار خطأ بيتعرض.', 'Fewer than 3 calibration pours, so no error test is shown.') + '</div>';
+      return h + (recalNote ? '<div class="msg info">' + esc(recalNote) + '</div>' : '');
     };
     main.innerHTML = '<div class="card"><h2>' + L('توقع المقاومة', 'Strength prediction') + '</h2>'
       + '<div class="msg warn"><b>' + L('استرشادي فقط: مش قبول ولا رفض، ومش مضمون.', 'Advisory only: not acceptance or rejection, no guarantee.') + '</b> ' + L('التقدير مبني على بيانات خلطات عامة ومضبوط على نتايج مكعباتك، والقرار دايمًا للمكعبات الفعلية.', 'The estimate is based on general mix data and adjusted to your own cube results. The actual cubes always decide.') + '</div>'
@@ -279,7 +293,7 @@
           + (outOfRange ? '<div class="msg warn" style="margin:0 0 10px"><b>' + L('خارج مدى المعايرة — تقدير تقريبي', 'Outside the calibrated range — rough estimate') + '</b></div>' : '')
           + '<h3>' + L('بعد ' + age + ' يوم', 'At ' + age + ' days') + '</h3>'
           + '<div class="kpis"><div class="kpi"><div class="big">' + f0(r.mean * KG) + '</div><small>kg/cm²</small></div><div class="kpi"><div class="big">' + f1(r.mean) + '</div><small>MPa</small></div></div>'
-          + '<div class="msg info" style="margin-top:8px"><b>' + L(f0(r.mean * KG) + ' ± ' + f0(sdK) + ' كجم/سم² (95%) · من ' + cal.n + ' نتيجة و' + cal.mixesUsed + ' خلطات', f0(r.mean * KG) + ' ± ' + f0(sdK) + ' kg/cm² (95%) · from ' + cal.n + ' results and ' + cal.mixesUsed + ' mixes') + '</b>'
+          + '<div class="msg info" style="margin-top:8px"><b>' + L(f0(r.mean * KG) + ' ± ' + f0(sdK) + ' كجم/سم² (95%) · من ' + cal.n + ' نتيجة و' + cal.mixesUsed + ' خلطات و' + cal.nPours + ' صبّة', f0(r.mean * KG) + ' ± ' + f0(sdK) + ' kg/cm² (95%) · from ' + cal.n + ' results, ' + cal.mixesUsed + ' mixes and ' + cal.nPours + ' pours') + '</b>'
           + '<br>' + L('مدى الثقة: ' + f0(lo * KG) + ' – ' + f0(hi * KG) + ' كجم/سم² (' + f1(lo) + ' – ' + f1(hi) + ' MPa).', 'Confidence band: ' + f0(lo * KG) + ' to ' + f0(hi * KG) + ' kg/cm² (' + f1(lo) + ' to ' + f1(hi) + ' MPa).')
           + (outOfRange ? '<br><b>' + L('المدى المتوقع (تقدير خشن): ' + f0(lo * KG) + ' – ' + f0(hi * KG) + ' كجم/سم²', 'Expected band (rough estimate): ' + f0(lo * KG) + ' to ' + f0(hi * KG) + ' kg/cm²') + '</b>' : '')
           + '</div></div>';

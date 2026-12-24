@@ -405,3 +405,29 @@ const STR = {
     estBadge: 'estimate'
   }
 };
+
+// ---------- v2.20.0: ربط نتيجة المكعب بالصبّة والدفعة ----------
+Object.assign(STR.ar, {
+  pourLinkTitle: 'الصبّة والدفعة (اختياري)',
+  pourLbl: 'الصبّة', pourLinked: '(مربوطة)',
+  pourBatchNo: 'رقم الدفعة', pourBatches: 'عدد الدفعات', pourTrucks: 'عدد العربيات',
+  mixRev: 'نسخة الخلطة',
+  pourLinkNote: 'كل الحقول دي اختيارية: لو سيبتها فاضية التسجيل السريع شغال زي ما هو. اختيار الصبّة بيملا اللي التطبيق عارفه (عدد الدفعات والعربيات ونسخة الخلطة)، وتقدر تعدّلهم أو تمسحهم. ربط العينة بصبّتها هو اللي بيخلي التوقع يتعلم من ظروف الصبّة نفسها، ومصدر أي نتيجة مرفوضة يبان.',
+  mixRevNote: 'رقم أو كود نسخة الخلطة (مثال: R1، R2، أو تاريخ التعديل). اختياري، وبيظهر في العينة وفي تحليل AI.',
+  pourOpen: 'الصبّة',
+  failSrcTitle: 'النتيجة مرفوضة — المصدر:',
+  failSrcBody: 'العينة دي تابعة لـ',
+  failSrcNoPour: 'العينة دي مش مربوطة بصبّة، فمصدر الرفض مش معروف من السجل. اربطها بصبّتها من «تعديل» عشان المصدر يبان، ولو الصبّة مش مسجلة سجّلها من «سجل الصبات».'
+});
+Object.assign(STR.en, {
+  pourLinkTitle: 'Pour and batch (optional)',
+  pourLbl: 'Pour', pourLinked: '(linked)',
+  pourBatchNo: 'Batch no.', pourBatches: 'Batches', pourTrucks: 'Trucks',
+  mixRev: 'Mix revision',
+  pourLinkNote: 'Every field here is optional: leave them empty and fast entry works exactly as before. Picking a pour fills what the app already knows (batch count, trucks, mix revision) and you can edit or clear it. Linking the sample to its pour is what lets the prediction learn from the pour itself, and what shows where a rejected result came from.',
+  mixRevNote: 'Revision number or code of the mix (e.g. R1, R2, or the revision date). Optional; it shows on the sample and in the AI analysis.',
+  pourOpen: 'Pour',
+  failSrcTitle: 'Result rejected - source:',
+  failSrcBody: 'This sample belongs to',
+  failSrcNoPour: 'This sample is not linked to a pour, so the record does not say where the failure came from. Link it to its pour from "Edit" to show the source; if the pour is not recorded, add it in the pour log.'
+});

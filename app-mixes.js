@@ -10,7 +10,7 @@ async function renderMixes(main) {
     const g = gradeMpa(m);
     const setIds = sets.filter(s => s.mix_id === m.id).map(s => s.id);
     const v28 = specs.filter(sp => setIds.includes(sp.set_id) && sp.age_days === 28 && sp.strength_mpa != null).map(sp => sp.strength_mpa);
-    html += '<div class="list-item"><div class="li-main"><div class="li-title">' + bdiAr(m.name) + (g ? ' <span class="badge info">' + bdiLtr(fmtNum(g, 1)) + ' MPa</span>' : '') + '</div>'
+    html += '<div class="list-item"><div class="li-main"><div class="li-title">' + bdiAr(m.name) + (m.rev ? ' <span class="badge mut">' + t('mixRev') + ' ' + bdiAr(m.rev) + '</span>' : '') + (g ? ' <span class="badge info">' + bdiLtr(fmtNum(g, 1)) + ' MPa</span>' : '') + '</div>'
       + '<div class="li-sub">w/c ' + esc(m.wc || '-') + ' · ' + esc(m.cement_kg || '-') + ' kg'
       + (() => {
           const L2 = (a2, e2) => (S.lang === 'en' ? e2 : a2);
@@ -127,6 +127,7 @@ function mixForm(existing) {
     + '<div class="grid2"><div><label>' + t('target') + ' (' + t('kgcm2') + ') <span class="req">*</span></label><input id="mfGradeK" type="text" inputmode="decimal" value="' + esc(e.grade ? Math.round(e.grade * KGCM2_PER_MPA) : '') + '"></div>'
     + '<div><label>' + t('target') + ' (MPa)</label><input id="mfGrade" type="text" inputmode="decimal" value="' + esc(e.grade || '') + '"></div></div>'
     + '<div><label>' + t('cementType') + '</label><input id="mfCemType" value="' + esc(e.cement_type || '') + '" placeholder="OPC / SRC"></div>'
+    + '<label>' + t('mixRev') + '</label><input id="mfRev" value="' + esc(e.rev || '') + '" placeholder="R1"><div class="note">' + t('mixRevNote') + '</div>'
     + '<div><label>w/c</label><input id="mfWc" type="text" inputmode="decimal" readonly value=""' + esc(e.wc || '') + '"></div>'
     + '<div class="grid2"><div><label>' + t('cement') + '</label><input id="mfCem" type="text" inputmode="decimal" value="' + esc(e.cement_kg || '') + '"></div>'
     + '<div><label>' + t('water') + '</label><input id="mfWat" type="text" inputmode="decimal" value="' + esc(e.water_l || '') + '"></div></div>'
@@ -158,7 +159,7 @@ function mixForm(existing) {
     if (Object.keys(vals).some(k => !vals[k].ok && !vals[k].empty)) { toast(t('badNumber')); return; }
     Object.keys(vals).forEach(k => { rec[k] = vals[k].ok ? vals[k].value : null; });
     rec.wc = mixWc(vals.cement_kg, vals.water_l, vals.water_ext_l); // never read from the input; same formula as the live field
-    Object.assign(rec, { name, grade: gradeR.value, cement_type: $('#mfCemType', box).value.trim() || null, notes: $('#mfNotes', box).value.trim(), updated_at: nowIso() });
+    Object.assign(rec, { name, grade: gradeR.value, cement_type: $('#mfCemType', box).value.trim() || null, rev: $('#mfRev', box).value.trim() || null, notes: $('#mfNotes', box).value.trim(), updated_at: nowIso() });
     rec.gravel_kg = (rec.gravel1_kg || 0) + (rec.gravel2_kg || 0) || null; // legacy total, kept for older versions
     const chk = await mixChecks(rec);
     if (chk.stop.length || chk.warn.length) { showMixChecks(box, chk, () => persistMix(rec)); return; }

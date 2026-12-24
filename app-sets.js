@@ -13,7 +13,7 @@ async function renderSets(main) {
   let limit = 60, showArc = false, onlyInc = false;
   // v2.13.5: a set is incomplete when some of its (non-excluded) cubes have no result yet
   const isInc = s => { const e0 = evalSet(bySet.get(s.id) || [], mixById.get(s.mix_id), priorTestResults(s, mixById.get(s.mix_id), sets, specs, mixes)); return e0.total > 0 && e0.tested < e0.total; };
-  const hay = s => { const mx = mixById.get(s.mix_id); return [s.label, s.project, s.date, s.notes, mx && mx.name].join(' ').toLowerCase(); };
+  const hay = s => { const mx = mixById.get(s.mix_id); return [s.label, s.project, s.date, s.notes, s.pour_no, s.batch_no, s.mix_rev, mx && mx.name].join(' ').toLowerCase(); };
   const draw = q => {
     $('#stAct').textContent = t('showActive') + ' (' + sets.filter(s => !s.archived).length + ')';
     $('#stArc').textContent = t('showArchived') + ' (' + sets.filter(s => s.archived).length + ')';
@@ -31,7 +31,7 @@ async function renderSets(main) {
       const sp = bySet.get(set.id) || [];
       const ev = evalSet(sp, mix, priorTestResults(set, mix, sets, specs, mixes));
       const badge = statusBadge(ev);
-      h += '<div class="list-item tap" data-set="' + set.id + '"><div class="li-main"><div class="li-title">' + bdiAr(set.label) + ' ' + badge + (set.archived ? ' <span class="badge mut">' + t('archivedBadge') + '</span>' : '') + (set.excluded ? ' <span class="badge mut">' + (S.lang === 'en' ? 'excluded' : 'مستبعد') + '</span>' : '') + '</div>'
+      h += '<div class="list-item tap" data-set="' + set.id + '"><div class="li-main"><div class="li-title">' + bdiAr(set.label) + ' ' + badge + (set.pour_no ? ' <span class="badge mut">' + bdiLtr(set.pour_no) + (set.batch_no ? ' / ' + bdiLtr(set.batch_no) : '') + '</span>' : '') + (set.archived ? ' <span class="badge mut">' + t('archivedBadge') + '</span>' : '') + (set.excluded ? ' <span class="badge mut">' + (S.lang === 'en' ? 'excluded' : 'مستبعد') + '</span>' : '') + '</div>'
         + '<div class="li-sub">' + bdiLtr(set.date) + ' · ' + bdiAr(mix ? mix.name : '-') + ' · ' + bdiAr(set.project || '') + ' · ' + ev.tested + '/' + ev.total + '</div></div><span>›</span></div>';
     });
     if (list.length > limit) h += '<button class="btn sec block" id="stMore">' + t('showMore') + ' (' + (list.length - limit) + ')</button>';
@@ -48,9 +48,15 @@ async function renderSets(main) {
 }
 
 function setForm(existing) {
-  dbAll('mixes').then(mixes => {
+  Promise.all([dbAll('mixes'), dbAll('pours'), dbAll('plants')]).then(function (r) {
+    const mixes = r[0], pours = r[1], plants = r[2];
+    pours.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
     const e = existing || {};
     const opts = '<option value="">-</option>' + mixes.map(m => '<option value="' + m.id + '"' + (e.mix_id === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('');
+    // v2.20.0: ربط العينة بصبّة — اختياري بالكامل، والتسجيل السريع شغال زي ما هو لو اتساب فاضي
+    const pourOpts = '<option value="">-</option>' + pours.map(function (p) {
+      return '<option value="' + p.id + '"' + (e.pour_id === p.id ? ' selected' : '') + '>' + esc([p.pour_no, p.date, p.mix_name, p.site].filter(Boolean).join(' · ')) + '</option>';
+    }).join('');
     const box = openModal('<h3>' + (existing ? t('edit') : t('newSet')) + '</h3>'
       + '<label>' + t('label') + ' <span class="req">*</span></label><input id="sfLabel" value="' + esc(e.label || '') + '" placeholder="P1-S1">'
       + '<div class="grid2"><div><label>' + t('date') + ' <span class="req">*</span></label><input id="sfDate" type="date" value="' + esc(e.date || todayStr()) + '"></div>'
@@ -63,6 +69,13 @@ function setForm(existing) {
         + '<div><label>' + t('specFactor') + '</label><input id="sfFactor" type="text" inputmode="decimal" value="' + esc(S.specFactor || 1) + '"></div></div>'
         + '<div class="note">' + t('specFactorNote') + '</div>')
       + '<label>' + t('mix') + '</label><select id="sfMix">' + opts + '</select>'
+      + '<div class="note" style="margin-top:10px;font-weight:700">' + t('pourLinkTitle') + '</div>'
+      + '<label>' + t('pourLbl') + '</label><select id="sfPour">' + pourOpts + '</select>'
+      + '<div class="grid2"><div><label>' + t('pourBatchNo') + '</label><input id="sfBatchNo" value="' + esc(e.batch_no || '') + '" placeholder="3"></div>'
+      + '<div><label>' + t('pourBatches') + '</label><input id="sfBatches" type="text" inputmode="numeric" value="' + esc(e.batches != null ? e.batches : '') + '"></div></div>'
+      + '<div class="grid2"><div><label>' + t('pourTrucks') + '</label><input id="sfTrucks" type="text" inputmode="numeric" value="' + esc(e.trucks != null ? e.trucks : '') + '"></div>'
+      + '<div><label>' + t('mixRev') + '</label><input id="sfMixRev" value="' + esc(e.mix_rev || '') + '" placeholder="R2"></div></div>'
+      + '<div class="note">' + t('pourLinkNote') + '</div>'
       + '<label>' + t('project') + '</label><input id="sfProj" value="' + esc(e.project || '') + '">'
       + '<label>' + t('setSupplier') + '</label><input id="sfSup" value="' + esc(e.supplier || '') + '">'
       + '<label>' + t('notes') + '</label><input id="sfNotes" value="' + esc(e.notes || '') + '">'
@@ -73,22 +86,59 @@ function setForm(existing) {
       + '<label>' + t('diagnosis') + '</label><textarea id="sfDiag" rows="3" style="width:100%" placeholder="' + esc(t('sfDiagHint')) + '">' + esc(e.diagnosis_text || '') + '</textarea>'
       + '<div class="row-actions"><button class="btn" id="sfSave">' + t('save') + '</button><button class="btn sec" id="sfCancel">' + t('cancel') + '</button></div>');
     $('#sfCancel', box).onclick = closeModal;
+    const initialSel = e.pour_id || '';
+    // اختيار الصبّة بيملا اللي التطبيق عارفه (الدفعات، العربيات، نسخة الخلطة) — وكلها قابلة للتعديل أو المسح
+    const pourSel = $('#sfPour', box);
+    if (pourSel) pourSel.onchange = function () {
+      const p = pours.find(x => x.id === pourSel.value);
+      if (!p) return;
+      if (!$('#sfMix', box).value && p.mix_id) $('#sfMix', box).value = p.mix_id;
+      const pl = plants.find(x => x.id === p.plant_id) || null;
+      const cap = (pl && Number(pl.mixer_m3) > 0) ? Number(pl.mixer_m3) : (Number(S.mixerM3) > 0 ? Number(S.mixerM3) : 0);
+      const vol = Number(p.vol) || 0;
+      const tr = (p.trucks != null && p.trucks !== '') ? p.trucks : (Number(p.truck_m3) > 0 && vol > 0 ? Math.ceil(vol / Number(p.truck_m3)) : '');
+      const bt = (p.batches != null && p.batches !== '') ? p.batches : (cap > 0 && vol > 0 ? Math.ceil(vol / cap) : '');
+      $('#sfTrucks', box).value = tr === '' ? '' : String(tr);
+      $('#sfBatches', box).value = bt === '' ? '' : String(bt);
+      const mx = mixes.find(m => m.id === (p.mix_id || $('#sfMix', box).value));
+      const rev = p.mix_rev || (mx && mx.rev) || '';
+      $('#sfMixRev', box).value = rev ? String(rev) : '';
+    };
+    const mixSel = $('#sfMix', box);
+    if (mixSel) mixSel.onchange = function () {
+      const mx = mixes.find(m => m.id === mixSel.value);
+      if (mx && mx.rev && !$('#sfMixRev', box).value) $('#sfMixRev', box).value = String(mx.rev);
+    };
     $('#sfSave', box).onclick = async () => {
       const label = $('#sfLabel', box).value.trim(), date = $('#sfDate', box).value;
       if (!label || !date) { toast(t('fillRequired')); return; }
       const fsl = parseNumStrict($('#sfSlump', box).value), ftp = parseNumStrict($('#sfTemp', box).value);
       if ((!fsl.ok && !fsl.empty) || (!ftp.ok && !ftp.empty)) { toast(t('badNumber')); return; }
+      const fba = parseNumStrict($('#sfBatches', box).value), ftr = parseNumStrict($('#sfTrucks', box).value);
+      if ((!fba.ok && !fba.empty) || (!ftr.ok && !ftr.empty)) { toast(t('badNumber')); return; }
+      const selVal = $('#sfPour', box).value || '';
+      const pr = pours.find(x => x.id === selVal) || null;
+      // لو الصبّة اتمسحت من سجل الصبات، رقمها المحفوظ في العينة بيفضل زي ما هو (مفيش فقد بيانات)
+      const keepSnap = (!pr && e.pour_no && selVal === initialSel) ? e.pour_no : null;
+      const src = {
+        pour_id: pr ? pr.id : null,
+        pour_no: pr ? (pr.pour_no || null) : keepSnap,
+        batch_no: $('#sfBatchNo', box).value.trim() || null,
+        batches: fba.ok ? Math.max(0, Math.round(fba.value)) : null,
+        trucks: ftr.ok ? Math.max(0, Math.round(ftr.value)) : null,
+        mix_rev: $('#sfMixRev', box).value.trim() || null
+      };
       const fresh = { slump_mm: fsl.ok ? fsl.value : null, temp_c: ftp.ok ? ftp.value : null, pour_time: $('#sfPTime', box).value || '' };
       if (existing) {
-        Object.assign(existing, { label, date, mix_id: $('#sfMix', box).value || null, supplier: $('#sfSup', box).value.trim() || null, project: $('#sfProj', box).value.trim(), notes: $('#sfNotes', box).value.trim(), diagnosis_text: $('#sfDiag', box).value.trim(), updated_at: nowIso() }, fresh);
+        Object.assign(existing, { label, date, mix_id: $('#sfMix', box).value || null, supplier: $('#sfSup', box).value.trim() || null, project: $('#sfProj', box).value.trim(), notes: $('#sfNotes', box).value.trim(), diagnosis_text: $('#sfDiag', box).value.trim(), updated_at: nowIso() }, fresh, src);
         await dbPut('sets', existing);
       } else {
         const cr = parseNumStrict($('#sfCount', box).value);
         if (!cr.ok && !cr.empty) { toast(t('badNumber')); return; }
         const fr = parseNumStrict($('#sfFactor', box).value);
         if (!fr.ok && !fr.empty) { toast(t('badNumber')); return; }
-        await createSet({ label, date, mix_id: $('#sfMix', box).value || null, supplier: $('#sfSup', box).value.trim() || null, project: $('#sfProj', box).value.trim(), notes: $('#sfNotes', box).value.trim(), diagnosis_text: $('#sfDiag', box).value.trim(), slump_mm: fresh.slump_mm, temp_c: fresh.temp_c, pour_time: fresh.pour_time, cast_count: cr.ok ? Math.max(1, Math.round(cr.value)) : 6,
-          ages: ($('#sfAges', box).value || '7,28').trim(), spec_shape: $('#sfShape', box).value || 'cube150', spec_factor: fr.ok ? fr.value : 1 });
+        await createSet(Object.assign({ label, date, mix_id: $('#sfMix', box).value || null, supplier: $('#sfSup', box).value.trim() || null, project: $('#sfProj', box).value.trim(), notes: $('#sfNotes', box).value.trim(), diagnosis_text: $('#sfDiag', box).value.trim(), slump_mm: fresh.slump_mm, temp_c: fresh.temp_c, pour_time: fresh.pour_time, cast_count: cr.ok ? Math.max(1, Math.round(cr.value)) : 6,
+          ages: ($('#sfAges', box).value || '7,28').trim(), spec_shape: $('#sfShape', box).value || 'cube150', spec_factor: fr.ok ? fr.value : 1 }, src));
       }
       closeModal(); toast(t('saved')); render();
     };
@@ -103,18 +153,32 @@ function freshLine(set) {
   if (set.pour_time) p.push(t('pourTime') + ' ' + bdiLtr(set.pour_time));
   return p.join(' · ');
 }
+// v2.20.0: مصدر العينة — الصبّة والدفعة وعدد العربيات ونسخة الخلطة. سجل قديم من غيرهم بيرجع سلسلة فاضية.
+function setSourceLine(set) {
+  if (!set) return '';
+  const p = [];
+  if (set.pour_no) p.push(t('pourLbl') + ' ' + bdiLtr(set.pour_no));
+  else if (set.pour_id) p.push(t('pourLbl') + ' ' + t('pourLinked'));
+  if (set.batch_no) p.push(t('pourBatchNo') + ' ' + bdiLtr(set.batch_no) + (set.batches ? ' / ' + bdiLtr(set.batches) : ''));
+  else if (set.batches) p.push(t('pourBatches') + ' ' + bdiLtr(set.batches));
+  if (set.trucks) p.push(t('pourTrucks') + ' ' + bdiLtr(set.trucks));
+  if (set.mix_rev) p.push(t('mixRev') + ' ' + bdiAr(set.mix_rev));
+  return p.join(' · ');
+}
 async function renderSetDetail(main, setId) {
-  const { set, mix, specs, prior } = await setWithDetails(setId);
+  const [d, pours] = await Promise.all([setWithDetails(setId), dbAll('pours')]);
+  const set = d.set, mix = d.mix, specs = d.specs, prior = d.prior;
   if (!set) { go('sets'); return; }
+  const pour = set.pour_id ? (pours.find(p => p.id === set.pour_id) || null) : (set.pour_no ? (pours.find(p => String(p.pour_no || '') === String(set.pour_no)) || null) : null);
   const ev = evalSet(specs, mix, prior), g = gradeMpa(mix);
   const diags = diagnose(specs, mix);
   const badge = statusBadge(ev);
   let html = '<div class="row-actions noprint" style="margin:0 0 12px"><button class="btn sec small" id="sdBack">‹ ' + t('back') + '</button>'
-    + '<button class="btn sec small" id="sdEdit">' + t('edit') + '</button><button class="btn sec small" id="sdArc">' + t(set.archived ? 'unarchive' : 'archive') + '</button><button class="btn danger small" id="sdDel">' + t('del') + '</button></div>';
+    + '<button class="btn sec small" id="sdEdit">' + t('edit') + '</button>' + (pour ? '<button class="btn sec small" id="sdPour">' + t('pourOpen') + '</button>' : '') + '<button class="btn sec small" id="sdArc">' + t(set.archived ? 'unarchive' : 'archive') + '</button><button class="btn danger small" id="sdDel">' + t('del') + '</button></div>';
   html += '<div class="card"><h2>' + bdiAr(set.label) + ' ' + badge + '</h2><div class="note" style="margin-bottom:6px">' + verifNote() + '</div><div class="note" style="margin-bottom:6px">' + t('evalPrelim') + '<br>' + t('codeRefNote') + ': ' + esc(codeRef()) + ' · ' + t('codeNotApplied') + '</div><div class="note">'
     + bdiLtr(set.date) + ' · ' + bdiAr(mix ? mix.name : '-') + (g ? ' (' + fmtStrength(g) + ' ' + strengthUnitLabel() + ')' : '')
     + (set.project ? ' · ' + bdiAr(set.project) : '') + (set.supplier ? ' · ' + bdiAr(set.supplier) : '') + (set.notes ? '<br>' + bdiAr(set.notes) : '')
-    + (freshLine(set) ? '<br>' + freshLine(set) : '') + '</div></div>';
+    + (freshLine(set) ? '<br>' + freshLine(set) : '') + (setSourceLine(set) ? '<br>' + setSourceLine(set) : '') + '</div></div>';
   html += '<div class="card"><h3>' + t('enterResults') + ' <span class="badge mut">' + ev.tested + '/' + ev.total + '</span></h3><div class="tbl"><table><thead><tr>'
     + '<th>' + t('label') + '</th><th class="n">' + t('load') + ' (' + loadUnitLabel() + ')</th><th class="n">' + t('strength') + ' (' + strengthUnitLabel() + ')</th></tr></thead><tbody>';
   const rawSpecs = specs.filter(sp => sp.load_raw != null && sp.load_kn == null);
@@ -150,6 +214,11 @@ async function renderSetDetail(main, setId) {
   html += limitsLine(ev);
   if (!ev.findings.length && ev.tested) html += '<div class="msg ok">✓</div>';
   summarizeFindings(ev.findings).forEach(line => { html += '<div class="msg warn">' + esc(line) + '</div>'; });
+  // v2.20.0: النتيجة المرفوضة لازم يبان مصدرها — الصبّة والدفعة اللي جت منها
+  if (ev.status === 'fail') {
+    const src = setSourceLine(set);
+    html += '<div class="msg bad"><b>' + t('failSrcTitle') + '</b><br>' + (src ? t('failSrcBody') + ' ' + src : t('failSrcNoPour')) + '</div>';
+  }
   html += '<div class="msg ' + (S.verification === 'verified' ? 'ok' : 'warn') + '">' + verifNote() + '</div></div>';
   html += '<div class="card"><h3>' + t('diagnosis') + '</h3>';
   if (!diags.length) html += '<div class="note">' + t('diagNone') + '</div>';
@@ -164,6 +233,7 @@ async function renderSetDetail(main, setId) {
   main.innerHTML = html;
   $('#sdBack').onclick = () => go('sets');
   $('#sdEdit').onclick = () => setForm(set);
+  const sdp = $('#sdPour'); if (sdp) sdp.onclick = () => pourView(pour);
   $('#sdDel').onclick = async () => { if (await confirmDlg(t('confirmDelete'))) { await deleteSetDeep(set.id); toast(t('deleted')); go('sets'); } };
   $('#sdArc').onclick = async () => { set.archived = !set.archived; set.updated_at = nowIso(); await dbPut('sets', set); toast(t('saved')); renderSetDetail(main, setId); };
   $('#sdReport').onclick = () => reportView(set, mix, specs, ev, diags);

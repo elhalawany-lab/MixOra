@@ -337,3 +337,42 @@ function mixVolumeCheck(mix, sg, airL) {
 }
 
 // v2.14.0: field problem guide. Advisory content only - no doses, no mix changes, no verdicts.
+
+// ---------- v2.20.0: الشحنة (الصبّة) — ربط نتيجة المكعب بالصبّة والدفعة ----------
+// السجل القديم من غير صبّة بيتعامل كصبّة لوحده (s:<id>)، فمفيش أي فقد بيانات ومفيش أي ترحيل للسجلات القديمة.
+function pourKeyOf(set) {
+  if (!set) return 's:?';
+  if (set.pour_id) return 'p:' + set.pour_id;
+  if (set.pour_no) return 'n:' + cidOf(set) + ':' + String(set.pour_no).trim();
+  return 's:' + set.id;
+}
+// متوسط واحد لكل صبّة في كل عمر — ده أساس المعايرة على مستوى الصبّة (مش كل مكعب لوحده، ومش متوسط الخلطة).
+function pourAgeGroups(rows) {
+  const m = new Map();
+  (rows || []).forEach(r => {
+    const k = r.pourKey + '|' + r.age + '|' + (r.mixId || '');
+    let g = m.get(k);
+    if (!g) { g = { pourKey: r.pourKey, pourNo: r.pourNo || null, mixId: r.mixId || null, mix: r.mix || null, age: Number(r.age), vals: [] }; m.set(k, g); }
+    g.vals.push(r.y);
+  });
+  return Array.from(m.values()).map(g => ({ pourKey: g.pourKey, pourNo: g.pourNo, mixId: g.mixId, mix: g.mix, age: g.age, n: g.vals.length, y: avg(g.vals), vals: g.vals }));
+}
+// تشتت الصبّات: الانحراف المعياري بين متوسطات الصبّات لنفس العمر، والتشتت جوه الصبّة الواحدة للمقارنة.
+// 10% حد عرض جوه التطبيق (مش حد من الكود) — وبيتقال صريح في الشاشة.
+const POUR_SCATTER_CV = 10;
+function pourScatter(rows, age) {
+  const rs = (rows || []).filter(r => Number(r.age) === Number(age));
+  if (!rs.length) return null;
+  const byPour = new Map();
+  rs.forEach(r => { const a = byPour.get(r.pourKey) || []; a.push(r.y); byPour.set(r.pourKey, a); });
+  const means = [];
+  let ss = 0, wn = 0;
+  byPour.forEach(vals => {
+    const m = avg(vals); means.push(m);
+    if (vals.length >= 2) vals.forEach(v => { ss += (v - m) * (v - m); wn++; });
+  });
+  const mean = avg(means);
+  const sd = means.length >= 2 ? Math.sqrt(means.reduce((a, v) => a + (v - mean) * (v - mean), 0) / (means.length - 1)) : null;
+  const cv = (sd != null && mean > 0) ? sd / mean * 100 : null;
+  return { pours: means.length, results: rs.length, mean, sd, cv, withinSd: wn ? Math.sqrt(ss / wn) : null, high: (cv != null && means.length >= 3 && cv >= POUR_SCATTER_CV), limitCv: POUR_SCATTER_CV };
+}

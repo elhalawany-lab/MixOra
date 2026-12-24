@@ -33,6 +33,14 @@
     const out = [];
     out.push('نوع التحليل: تقييم نتيجة مجموعة مكعبات خرسانة' + (S.clauseRef ? ' مقابل ' + clauseLabel(S.clauseRef) : ' مقابل حدود القبول المضبوطة في التطبيق'));
     out.push('العينة: ' + set.label + ' · التاريخ: ' + set.date);
+    // v2.20.0: مصدر العينة (الصبّة/الدفعة/العربيات/نسخة الخلطة) — السجل القديم من غير ربط بيقول كده صريح
+    const src = [];
+    if (set.pour_no) src.push('صبّة ' + set.pour_no);
+    if (set.batch_no) src.push('دفعة ' + set.batch_no + (set.batches ? ' من ' + set.batches : ''));
+    else if (set.batches) src.push('عدد الدفعات ' + set.batches);
+    if (set.trucks) src.push('عدد العربيات ' + set.trucks);
+    if (set.mix_rev) src.push('نسخة الخلطة ' + set.mix_rev);
+    out.push('مصدر العينة: ' + (src.length ? src.join(' · ') : 'مش مربوطة بصبّة'));
     if (mix) {
       out.push('الخلطة: ' + mix.name + (g ? ' · المقاومة المطلوبة ' + fs(g) + ' ' + strengthU() : ''));
       const stone = (mix.gravel1_kg != null || mix.gravel2_kg != null)
