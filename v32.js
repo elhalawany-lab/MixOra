@@ -147,8 +147,16 @@
 
   // bidi: a bare <, >, <= or >= before a number flips inside RTL text, so each comparison is pinned LTR
   function line(x) {
-    // one pass so nothing nests: "310 < 357" and "< 357" both become a single LTR run, otherwise RTL flips the operator
-    return esc(x).replace(/(?:[0-9][0-9.,]*\s*[<>≤≥]\s*[0-9][0-9.,]*|[<>≤≥]\s*[0-9][0-9.,]*)/g, m => '<bdi dir="ltr">' + m + '</bdi>');
+    // A comparison must be escaped AFTER it is isolated, because esc() turns < into &lt; and the pattern would miss it.
+    // Each "310 < 357" / "< 357" becomes one LTR run, otherwise RTL flips the operator and 310 < 357 reads as 310 > 357.
+    const raw = String(x == null ? '' : x);
+    const re = /(?:[0-9][0-9.,]*\s*[<>≤≥]\s*[0-9][0-9.,]*|[<>≤≥]\s*[0-9][0-9.,]*)/g;
+    let out = '', last = 0, m;
+    while ((m = re.exec(raw))) {
+      out += esc(raw.slice(last, m.index)) + '<bdi dir="ltr">' + esc(m[0]) + '</bdi>';
+      last = m.index + m[0].length;
+    }
+    return out + esc(raw.slice(last));
   }
   function answerHtml(r) {
     const p = r.p, u = r.usage || {};
