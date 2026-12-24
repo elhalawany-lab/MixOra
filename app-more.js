@@ -125,7 +125,7 @@ async function renderMore(main) {
     + '<div class="row-actions"><button class="btn" id="stSave">' + t('save') + '</button></div>'
     + '<div class="note" style="margin-top:12px">' + t('aboutVer') + '</div>'
     + '<div class="note" style="margin-top:6px">' + (S.lang === 'en' ? '© 2026 Eng. Mahmoud Elhalawany. All rights reserved. Copying, modifying, redistributing or reselling this software without written permission is prohibited.' : '© 2026 المهندس محمود الحلواني. جميع الحقوق محفوظة. ممنوع نسخ البرنامج أو تعديله أو إعادة توزيعه أو بيعه بدون إذن كتابي.') + '</div></div>';
-  let swCache = '-'; try { swCache = (await caches.keys()).filter(x => /^mixora-go-/.test(x)).join(', ') || '-'; } catch (e) {}
+  let swCache = '-'; try { swCache = (await caches.keys()).filter(x => /^mixora-/.test(x)).join(', ') || '-'; } catch (e) {}
   html += '<div class="card"><div class="note" id="appVer" dir="ltr" style="text-align:center;direction:ltr">MixOra CMD ' + esc(APP_VERSION) + ' · cache ' + esc(swCache) + '</div></div>';
   main.innerHTML = html;
   drawKpiChart($('#kpiChart'), k.perMix);
