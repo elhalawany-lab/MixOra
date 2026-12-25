@@ -259,7 +259,7 @@ html body .co-warn{color:var(--warn-ink)}
 html body .sg-rk{color:#0B1F33}
 
 /* v3.0: inline-styled CTA injected by v24.js (suggest mix) — keep it on the accent gradient */
-#mxSuggest{background:var(--grad)!important;color:#0B1F33!important}
+#mxSuggest{background:var(--grad)!important;color:var(--on-accent)!important}
 ::placeholder{color:var(--mut);opacity:1}
 input::placeholder,textarea::placeholder{color:var(--mut);opacity:1}
 
