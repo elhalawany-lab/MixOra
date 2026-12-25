@@ -58,3 +58,10 @@ html[data-theme="dark"] #mxSuggest{
 }
 /* the same pattern anywhere else a gradient bar is built inline */
 html[data-theme="chocolate"] .btn[style*="linear-gradient"]{ color:var(--on-accent)!important }
+
+/* the app sets --accent/--accent2 inline from settings; in Chocolate the theme must win */
+html[data-theme="chocolate"]{
+  --accent:#8C5927!important; --accent2:#A67A50!important;
+  --grad:linear-gradient(135deg,#8C5927,#A67A50)!important;
+  --bg:#FFFCF7!important; --card:#EDE4D4!important; --ink:#4a3520!important; --mut:#894d0e!important; --line:#C4AC95!important;
+}
