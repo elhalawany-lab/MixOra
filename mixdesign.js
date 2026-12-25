@@ -421,5 +421,13 @@
     };
   })();
 
+  // v2.21.5: the update button shows the arrow only, so it carries its own label for screen readers
+  (function () {
+    const label = () => { const b = document.getElementById('updBtn'); if (b) { b.setAttribute('aria-label', L('تحديث', 'Update')); b.title = L('تحديث', 'Update'); } };
+    label();
+    const origShell = window.applyShell;
+    if (typeof origShell === 'function') { window.applyShell = function () { const r = origShell.apply(this, arguments); label(); return r; }; }
+  })();
+
   window.MXDESIGN = { compute, cost, loadD, SRC, EN206, interpWC, waterFor, baggFor, fcrFor };
 })();
