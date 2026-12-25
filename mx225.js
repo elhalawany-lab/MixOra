@@ -7,6 +7,8 @@
   const L = (a, e) => (EN() ? e : a);
   const esc2 = s => esc(s);
   const pct = (v, g) => (v != null && g ? fmtNum(v / g * 100, 1) : '-');
+  // any string that lands on the printed sheet goes through this: tags and entities never do
+  const plain = s => String(s == null ? '' : s).replace(/<[^>]*>/g, ' ').replace(/&[a-zA-Z#0-9]{2,8};/g, ' ').replace(/\s+/g, ' ').trim();
 
   /* ================= 1. CERTIFICATE OF ANALYSIS ================= */
   function certNo(mix, set) {
@@ -59,11 +61,11 @@
     if (set.batch_no || set.batches || set.trucks || set.pour_no) info.push(kv(t('pourBatchNo'), bdiLtr([set.batch_no, set.batches].filter(Boolean).join(' / ') || '-'), t('pourTrucks'), bdiLtr(set.trucks != null ? String(set.trucks) : '-')));
     if (set.slump_mm != null || set.temp_c != null) info.push(kv(t('slumpMm'), set.slump_mm != null ? bdiLtr(fmtNum(set.slump_mm, 0)) : '-', t('tempC'), set.temp_c != null ? bdiLtr(fmtNum(set.temp_c, 1)) : '-'));
     const lim = ev.limits;
-    const limTbl = lim ? '<table class="res"><thead><tr><th>' + esc2(t('rpLimSingle')) + '</th><th>' + esc2(t('rpLimAvg') + ' (' + lim.avgCount + ' ' + t('rpSamples') + ')') + '</th></tr></thead><tbody><tr>'
+    const limTbl = lim ? '<table class="res"><thead><tr><th>' + esc2(plain(t('rpLimSingle'))) + '</th><th>' + esc2(plain(t('rpLimAvg') + ' (' + lim.avgCount + ' ' + t('rpSamples') + ')')) + '</th></tr></thead><tbody><tr>'
       + '<td>&ge; ' + bdiLtr(fmtNum(lim.singleMin, 1) + ' MPa / ' + fmtNum(lim.singleMin * KGCM2_PER_MPA, 0) + ' kg/cm²') + '</td>'
       + '<td>&ge; ' + bdiLtr(fmtNum(lim.avgMin, 1) + ' MPa / ' + fmtNum(lim.avgMin * KGCM2_PER_MPA, 0) + ' kg/cm²') + '</td></tr></tbody></table>' : '';
-    const limNote = lim ? '<div class="c-note">' + esc2(t('limitsApplied') + '. ' + (lim.userSet ? t('limitsSrcUser') : t('limitsSrcDefault'))
-      + ' · ' + t('codeRefNote') + ': ' + codeRef() + ' (' + t('codeNotApplied') + ')</div>') : '';
+    const limNote = lim ? '<div class="c-note">' + esc2(plain(t('limitsApplied') + '. ' + (lim.userSet ? t('limitsSrcUser') : t('limitsSrcDefault'))
+      + ' · ' + t('codeRefNote') + ': ' + codeRef() + ' (' + t('codeNotApplied') + ')')) + '</div>' : '';
     const comp = [
       [t('cement'), m.cement_kg != null ? fmtNum(m.cement_kg, 0) + ' kg' : '-'],
       [t('water'), m.water_l != null ? fmtNum(m.water_l, 0) + ' L' + (m.water_ext_l ? ' + ' + fmtNum(m.water_ext_l, 0) + ' L' : '') : '-'],
@@ -77,13 +79,13 @@
     let compRows = '';
     for (let i = 0; i < comp.length; i += 2) {
       const a = comp[i], b2 = comp[i + 1] || ['', ''];
-      compRows += '<tr><td>' + esc2(a[0]) + '</td><td>' + bdiLtr(a[1]) + '</td><td>' + esc2(b2[0]) + '</td><td>' + bdiLtr(b2[1]) + '</td></tr>';
+      compRows += '<tr><td>' + esc2(plain(a[0])) + '</td><td>' + bdiLtr(a[1]) + '</td><td>' + esc2(plain(b2[0])) + '</td><td>' + bdiLtr(b2[1]) + '</td></tr>';
     }
     const logo = repLogo(), co = repCompany() || S.brandTitle || 'MixOra CMD';
     return '<div class="cert-sheet" id="certSheet" dir="' + (EN() ? 'ltr' : 'rtl') + '">'
       + '<div class="c-head"><div class="c-co">' + (logo ? '<img src="' + logo + '" alt="">' : '')
-      + '<div><h1>' + esc2(co) + '</h1><small>' + esc2(S.brandSub || '') + ' · ' + L('إدارة الجودة', 'Quality control') + '</small></div></div>'
-      + '<div class="c-no">' + L('رقم الشهادة', 'Certificate no.') + '<br><b>' + esc2(certNo(m, set)) + '</b><br>' + L('تاريخ الإصدار', 'Issued') + ': ' + bdiLtr(todayStr()) + '</div></div>'
+      + '<div><h1>' + esc2(plain(co)) + '</h1><small>' + esc2(plain(S.brandSub || '')) + ' · ' + L('إدارة الجودة', 'Quality control') + '</small></div></div>'
+      + '<div class="c-no">' + L('رقم الشهادة', 'Certificate no.') + '<br><b>' + esc2(plain(certNo(m, set))) + '</b><br>' + L('تاريخ الإصدار', 'Issued') + ': ' + bdiLtr(todayStr()) + '</div></div>'
       + '<h2 class="c-title">' + L('شهادة تحليل مقاومة الخرسانة', 'Certificate of analysis - concrete strength') + '</h2>'
       + '<p class="c-sub">' + L('نتائج كسر مكعبات عينة من الخلطة المذكورة', 'Cube crushing results for the mix and sample below') + '</p>'
       + '<table class="kv"><tbody>' + info.join('') + '</tbody></table>'
@@ -93,14 +95,14 @@
       + rows + '</tbody></table>'
       + (excN ? '<div class="c-note">' + L('مكعبات مستبعدة من التقييم: ' + excN, 'Cubes excluded from the evaluation: ' + excN) + '</div>' : '')
       + '<h3>' + L('الحكم', 'Verdict') + '</h3>' + limTbl
-      + '<p class="c-verdict ' + certVerdict(ev).cls + '">' + esc2(certVerdict(ev).txt) + '</p>' + limNote
-      + '<div class="c-note">' + esc2(t('evalPrelim')) + '</div>'
+      + '<p class="c-verdict ' + certVerdict(ev).cls + '">' + esc2(plain(certVerdict(ev).txt)) + '</p>' + limNote
+      + '<div class="c-note">' + esc2(plain(t('evalPrelim'))) + '</div>'
       + '<h3>' + L('مكونات الخلطة', 'Mix composition') + '</h3><table class="comp"><tbody>' + compRows + '</tbody></table>'
-      + (m.notes ? '<div class="c-note">' + L('ملاحظات الخلطة', 'Mix notes') + ': ' + esc2(m.notes) + '</div>' : '')
+      + (m.notes ? '<div class="c-note">' + L('ملاحظات الخلطة', 'Mix notes') + ': ' + esc2(plain(m.notes)) + '</div>' : '')
       + '<div class="c-sign"><div>' + (S.sig ? '<img class="c-sigimg" src="' + S.sig + '" alt="">' : '')
-      + (S.engName ? '<b>' + esc2(S.engName) + '</b>' : '') + L('مهندس الجودة', 'Quality engineer') + '</div>'
+      + (S.engName ? '<b>' + esc2(plain(S.engName)) + '</b>' : '') + L('مهندس الجودة', 'Quality engineer') + '</div>'
       + '<div><b>' + bdiLtr(todayStr()) + '</b>' + L('التاريخ', 'Date') + '</div></div>'
-      + '<div class="c-foot"><span>' + esc2(certNo(m, set)) + '</span><span>' + esc2(co) + '</span><span>MixOra CMD</span></div></div>';
+      + '<div class="c-foot"><span>' + esc2(plain(certNo(m, set))) + '</span><span>' + esc2(plain(co)) + '</span><span>MixOra CMD</span></div></div>';
   }
   function fitSheet(box) {
     const fit = $('.cert-fit', box), sheet = $('#certSheet', box);
