@@ -192,6 +192,12 @@
   const STD_OPTS = [['ecp', 'ECP 203'], ['aci', 'ACI 318'], ['en', 'BS EN 206']];
   function sel(id, opts, val) { return '<select id="' + id + '">' + opts.map(o => '<option value="' + o[0] + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>'; }
   function fld(id, lbl, val, step, extra) { return '<div><label>' + lbl + '</label><input id="' + id + '" type="number" inputmode="decimal" step="' + (step || 'any') + '" value="' + esc(val == null ? '' : val) + '"' + (extra || '') + '></div>'; }
+  // stress fields take and show kg/cm²; the MPa equivalent sits under the field
+  function fldStress(id, lbl, mpa, dp) {
+    const shown = mpa == null ? '' : (dp ? Number((mpa * KG).toFixed(dp)) : Math.round(mpa * KG));
+    return '<div><label>' + lbl + ' (kg/cm²)</label><input id="' + id + '" type="number" inputmode="decimal" step="any" value="' + esc(shown) + '">'
+      + '<div class="note" id="' + id + 'Mpa" dir="ltr" style="text-align:end">' + (mpa == null ? '' : '= ' + Number(mpa).toFixed(1) + ' MPa') + '</div></div>';
+  }
 
   function renderDesign(main) {
     const d = loadD();
@@ -201,8 +207,8 @@
       + '<div class="note">' + L('تصميم مبدئي — كل رقم بمصدره تحت.', 'Preliminary design — every number carries its source below.') + '</div>'
       + '<label>' + L('المعيار', 'Standard') + '</label>' + sel('mdStd', stdOpts, d.std)
       + '<div class="grid2">'
-      + fld('mdFcu', L('المقاومة المميزة fcu (MPa)', 'Characteristic strength fcu (MPa)'), d.fcu, '0.5')
-      + fld('mdS', L('الانحراف المعياري s (MPa)', 'Standard deviation s (MPa)'), d.s, '0.1')
+      + fldStress('mdFcu', L('المقاومة المميزة fcu', 'Characteristic strength fcu'), num(d.fcu))
+      + fldStress('mdS', L('الانحراف المعياري s', 'Standard deviation s'), num(d.s), 1)
       + '</div>'
       + '<div class="grid2">'
       + '<div><label>' + L('نسبة النتائج الأقل من المميز %', 'Defectives %') + '</label>' + sel('mdDefect', [[1, '1%'], [2.5, '2.5%'], [5, '5%'], [10, '10%']], d.defect) + '</div>'
@@ -243,10 +249,15 @@
       const o = Object.assign({}, d2);
       Object.keys(map).forEach(k => { const el = document.getElementById(k); if (el) o[map[k]] = el.value; });
       o.fcu = num(o.fcu); o.s = num(o.s); o.slump = num(o.slump); o.fm = num(o.fm);
+      // the two stress fields are typed in kg/cm²; the engine works in MPa
+      if (o.fcu != null) o.fcu = o.fcu / KG;
+      if (o.s != null) o.s = o.s / KG;
       return o;
     };
     const recalc = () => {
       const st = read(); saveD(st);
+      const hint = (id, mpa) => { const el = document.getElementById(id + 'Mpa'); if (el) el.textContent = (mpa == null || !isFinite(mpa)) ? '' : '= ' + Number(mpa).toFixed(1) + ' MPa'; };
+      hint('mdFcu', st.fcu); hint('mdS', st.s);
       const m = compute(st);
       const out = document.getElementById('mdOut'), src = document.getElementById('mdSrc');
       if (!m || m.cement == null) { out.innerHTML = '<h2>' + L('النتائج', 'Results') + '</h2><div class="msg warn">' + L('كمّل المعطيات المطلوبة.', 'Fill the required inputs.') + '</div>'; src.innerHTML = ''; return; }
