@@ -158,9 +158,13 @@ let VIEW = { tab: 'home', param: null };
 function applyShell() {
   document.documentElement.lang = S.lang;
   document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
-  document.documentElement.style.setProperty('--accent', S.accent);
-  document.documentElement.style.setProperty('--accent2', S.accent2);
-  const theme = S.theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : S.theme;
+  const isChoc = S.theme === 'chocolate';
+  if (isChoc) { document.documentElement.style.removeProperty('--accent'); document.documentElement.style.removeProperty('--accent2'); }
+  else {
+    document.documentElement.style.setProperty('--accent', S.accent);
+    document.documentElement.style.setProperty('--accent2', S.accent2);
+  }
+  const theme = (!S.theme || S.theme === 'auto') ? 'chocolate' : S.theme;   // v2.24: Chocolate is the default; a saved dark/light choice wins
   document.documentElement.dataset.theme = theme;
   $('#brandName').textContent = S.brandTitle;
   $('#brandSub').textContent = S.brandSub;
