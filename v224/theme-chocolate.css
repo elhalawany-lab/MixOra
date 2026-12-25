@@ -46,3 +46,15 @@ html[data-theme="chocolate"] .btn.danger{ background:var(--bad); color:#fff }
 html[data-theme="chocolate"] .toast{ background:var(--ink); color:var(--bg) }
 html[data-theme="chocolate"] canvas.chart{ background:var(--card) }
 html[data-theme="chocolate"] .kpi .big{ color:var(--accent); -webkit-text-fill-color:var(--accent) }
+
+/* mix-suggestion bar (v24.js builds it with an inline green gradient) — give it a token look in both themes */
+html[data-theme="chocolate"] #mxSuggest{
+  background:linear-gradient(135deg,var(--accent),var(--accent2))!important;
+  color:var(--on-accent)!important; box-shadow:var(--shadow)!important;
+}
+html[data-theme="dark"] #mxSuggest{
+  background:linear-gradient(135deg,#059669,#06b6d4)!important;
+  color:#0B1F33!important;
+}
+/* the same pattern anywhere else a gradient bar is built inline */
+html[data-theme="chocolate"] .btn[style*="linear-gradient"]{ color:var(--on-accent)!important }
