@@ -6,6 +6,9 @@
 (function () {
   const L = (a, e) => (S.lang === 'en' ? e : a);
   const nm = (v, d) => (v == null || !isFinite(Number(v))) ? '-' : Number(v).toFixed(d == null ? 1 : d);
+  // stress shows in kg/cm² first (the unit the app and the lab use), MPa second
+  const KG = 10.1971621;
+  const dual = mpa => (mpa == null || !isFinite(Number(mpa))) ? '-' : (Math.round(Number(mpa) * KG) + ' kg/cm² (' + Number(mpa).toFixed(1) + ' MPa)');
 
   // ---------- sources (the ones actually at hand) ----------
   const SRC = {
@@ -98,7 +101,7 @@
     const sizeIdx = SIZES.indexOf(size);
     if (sizeIdx < 0) return out;
     const f = fcrFor(st); if (!f) return out;
-    out.fcr = f.fcr; out.steps.push({ k: 'fcr', t: 'المقاومة المتوسطة المطلوبة', v: nm(f.fcr, 1) + ' MPa', why: f.why, src: f.src, clause: f.clause });
+    out.fcr = f.fcr; out.steps.push({ k: 'fcr', t: 'المقاومة المتوسطة المطلوبة', v: dual(f.fcr), why: f.why, src: f.src, clause: f.clause });
 
     // w/c from strength, then durability caps
     let wc = interpWC(f.fcr);
@@ -195,8 +198,7 @@
     const stdOpts = STD_OPTS;
     const sizeOpts = SIZES.map(s => [s, nm(s, 1) + ' mm']);
     let h = '<div class="card"><h2>' + L('تصميم خلطة', 'Mix design') + '</h2>'
-      + '<div class="note">' + L('تصميم مبدئي للمعايرة — مش بديل عن خلطة تجريبية معملية. كل رقم على الشاشة مكتوب جانبه مصدره أو إنه إدخال منك.',
-        'Preliminary proportioning, not a substitute for a laboratory trial mix. Every number shows its source or that you entered it.') + '</div>'
+      + '<div class="note">' + L('تصميم مبدئي — كل رقم بمصدره تحت.', 'Preliminary design — every number carries its source below.') + '</div>'
       + '<label>' + L('المعيار', 'Standard') + '</label>' + sel('mdStd', stdOpts, d.std)
       + '<div class="grid2">'
       + fld('mdFcu', L('المقاومة المميزة fcu (MPa)', 'Characteristic strength fcu (MPa)'), d.fcu, '0.5')
@@ -250,11 +252,11 @@
       if (!m || m.cement == null) { out.innerHTML = '<h2>' + L('النتائج', 'Results') + '</h2><div class="msg warn">' + L('كمّل المعطيات المطلوبة.', 'Fill the required inputs.') + '</div>'; src.innerHTML = ''; return; }
       const c = cost(m, st);
       let o = '<h2>' + L('النتائج لكل م³', 'Results per m³') + '</h2><div class="kpis">'
-        + '<div class="kpi"><div class="big">' + nm(m.fcr, 1) + '</div><small>fcr MPa</small></div>'
+        + '<div class="kpi"><div class="big">' + Math.round(m.fcr * KG) + '</div><small>fcr kg/cm² · ' + nm(m.fcr, 1) + ' MPa</small></div>'
         + '<div class="kpi"><div class="big">' + nm(m.wc, 3) + '</div><small>' + L('ماء/أسمنت', 'w/c') + '</small></div>'
         + '<div class="kpi"><div class="big">' + nm(m.cement, 0) + '</div><small>' + L('أسمنت kg', 'cement kg') + '</small></div></div>'
         + '<div class="tbl"><table><thead><tr><th>' + L('البند', 'Item') + '</th><th class="n">' + L('القيمة', 'Value') + '</th></tr></thead><tbody>'
-        + [[L('أسمنت', 'Cement'), nm(m.cement, 0) + ' kg/m³'], [L('ماء', 'Water'), nm(m.water, 0) + ' kg/m³'],
+        + [[L('fcr', 'fcr'), dual(m.fcr)], [L('أسمنت', 'Cement'), nm(m.cement, 0) + ' kg/m³'], [L('ماء', 'Water'), nm(m.water, 0) + ' kg/m³'],
           [L('ركام كبير', 'Coarse agg.'), nm(m.coarse, 0) + ' kg/m³'], [L('رمل', 'Fine agg.'), nm(m.fine, 0) + ' kg/m³'],
           [L('هواء محتجز', 'Entrapped air'), nm(m.air, 1) + ' %'], [L('الوزن الكلي', 'Total weight'), nm(m.total, 0) + ' kg/m³'],
           [L('النسب', 'Ratios'), m.ratios]].map(r => '<tr><td>' + r[0] + '</td><td class="n"><span dir="ltr">' + r[1] + '</span></td></tr>').join('')
@@ -266,9 +268,9 @@
       m.steps.forEach(x => { s2 += '<tr><td><b>' + x.t + '</b><div class="note">' + x.why + '<br><span dir="ltr">' + (x.clause || '') + '</span></div></td><td class="n"><span dir="ltr">' + x.v + '</span></td></tr>'; });
       s2 += '</tbody></table></div>';
       const used = {}; m.steps.forEach(x => { if (x.src && SRC[x.src]) used[x.src] = SRC[x.src]; });
-      s2 += '<div class="note"><b>' + L('المصادر', 'Sources') + ':</b><br>' + Object.keys(used).map(k => '· ' + used[k].t + '<br><span dir="ltr">' + used[k].u + '</span>').join('<br>') + '</div>';
-      s2 += '<div class="note">' + L('الأرقام اللي مش من جدول منشور (الوزن النوعي، الوزن الحجمي، معامل النعومة، والأسعار) إدخال منك — عدّلها ببيانات محطتك.',
-        'Values that are not from a published table (SG, unit weights, FM, prices) are your inputs — replace them with your plant data.') + '</div>';
+      s2 += '<details><summary>' + L('المصادر', 'Sources') + '</summary><div class="note">'
+        + Object.keys(used).map(k => '· ' + used[k].t + '<br><span dir="ltr">' + used[k].u + '</span>').join('<br>')
+        + '<br>' + L('الوزن النوعي والوزن الحجمي ومعامل النعومة والأسعار إدخال منك.', 'SG, unit weights, FM and prices are your inputs.') + '</div></details>';
       src.innerHTML = s2;
       const cst = document.getElementById('mdCostOut');
       if (cst) cst.innerHTML = '<div class="tbl"><table><thead><tr><th>' + L('البند', 'Item') + '</th><th class="n">' + L('الكمية', 'Qty') + '</th><th class="n">' + L('التكلفة', 'Cost') + '</th></tr></thead><tbody>'
@@ -282,13 +284,16 @@
   }
   EXTRA_VIEWS.design = renderDesign;
 
-  // nav tab + a shortcut from the More screen
+  // v2.21.1: seven tabs do not fit a 320-360 px phone. Keep five in the bar and put
+  // «تصميم خلطة» and «التوقع» on the More screen instead.
   (function () {
     const origNav = window.renderNav;
     window.renderNav = function () {
       origNav();
       const nav = document.getElementById('bottomnav');
-      if (!nav || nav.querySelector('[data-tab="design"]')) return;
+      if (!nav) return;
+      ['predict', 'calc'].forEach(k => { const b = nav.querySelector('[data-tab="' + k + '"]'); if (b) b.remove(); });
+      if (nav.querySelector('[data-tab="design"]')) return;
       const b = document.createElement('button');
       b.dataset.tab = 'design';
       if (VIEW.tab === 'design') b.className = 'on';
@@ -296,6 +301,111 @@
       b.onclick = () => go('design');
       const last = nav.lastElementChild;
       if (last) nav.insertBefore(b, last); else nav.appendChild(b);
+    };
+    const origMore = window.renderMore;
+    window.renderMore = async function (main) {
+      await origMore(main);
+      if (!main || main.querySelector('#moCalc')) return;
+      // one short menu, then one collapsed line per existing section — no long text on the screen
+      const menu = document.createElement('div');
+      menu.className = 'card';
+      menu.innerHTML = '<h2>' + L('المزيد', 'More') + '</h2>'
+        + '<button class="btn block" id="moCalc" type="button" style="display:flex;width:100%">' + L('الحاسبة', 'Calculator') + '</button>'
+        + '<button class="btn sec block" id="moPredict" type="button" style="display:flex;width:100%;margin-top:10px">' + L('توقع المقاومة', 'Strength prediction') + '</button>';
+      const toolsBtn = main.querySelector('#moTools');
+      if (toolsBtn) {
+        const tb = toolsBtn;
+        const holder = tb.parentNode;
+        tb.className = 'btn sec block';
+        tb.style.marginTop = '10px'; tb.style.display = 'flex'; tb.style.width = '100%';
+        menu.appendChild(tb);
+        if (holder && !holder.children.length) holder.remove();
+      }
+      main.insertBefore(menu, main.firstChild);
+      menu.querySelector('#moCalc').onclick = () => go('calc');
+      menu.querySelector('#moPredict').onclick = () => go('predict');
+      // every other titled card is folded into one of four rows, each one line on the screen
+      const GROUPS = [
+        { k: 'data', t: L('البيانات', 'Data'), re: /مزامنة|احتياطي|استلام|محطات|شيت|صب|خلطات جاهزة/ },
+        { k: 'q', t: L('الجودة', 'Quality'), re: /NCR|معايرة|مية|مطابقة|إضافة/ },
+        { k: 'stats', t: L('المتابعة', 'Tracking'), re: /مؤشرات|تنبيهات/ },
+        { k: 'set', t: L('الإعدادات', 'Settings'), re: /شركات|إعدادات/ }
+      ];
+      const made = {};
+      Array.from(main.querySelectorAll(':scope > .card')).forEach(c => {
+        if (c === menu) return;
+        const h = c.querySelector('h2');
+        if (!h) return;
+        const title = h.textContent.trim();
+        const g = GROUPS.find(x => x.re.test(title));
+        let det;
+        if (g) {
+          if (!made[g.k]) {
+            det = document.createElement('details');
+            det.className = 'card mdrow';
+            det.innerHTML = '<summary>' + g.t + '</summary>';
+            made[g.k] = det;
+          } else det = made[g.k];
+          h.remove();
+          const note = c.querySelector('.note');
+          if (note && note.textContent.trim().length > 60) note.remove();
+          const box = document.createElement('div');
+          box.className = 'mdgroup';
+          while (c.firstChild) box.appendChild(c.firstChild);
+          det.appendChild(box);
+          c.remove();
+        } else {
+          det = document.createElement('details');
+          det.className = 'card mdrow';
+          const sum = document.createElement('summary');
+          sum.textContent = title;
+          det.appendChild(sum);
+          h.remove();
+          const note = c.querySelector('.note');
+          if (note && note.textContent.trim().length > 60) note.remove();
+          while (c.firstChild) det.appendChild(c.firstChild);
+          c.replaceWith(det);
+        }
+      });
+      Object.keys(made).forEach(k => main.appendChild(made[k]));
+      // single-button cards with no title are filed by what the button does, so nothing floats loose
+      const route = t2 => /تنبيه/.test(t2) ? 'set' : (/Groq|الذكاء/.test(t2) ? 'set' : (/إنتاجية|الفنيين/.test(t2) ? 'stats' : null));
+      Array.from(main.querySelectorAll(':scope > .card')).forEach(c => {
+        if (c === menu || c.querySelector('h2')) return;
+        const bs = c.querySelectorAll('button');
+        if (bs.length !== 1) return;
+        const b = bs[0];
+        b.className = (b.className || '') + ' btn sec block';
+        b.style.display = 'flex'; b.style.width = '100%'; b.style.marginTop = '10px';
+        const k = route(b.textContent || '');
+        if (k && made[k]) { const box = made[k].querySelector('.mdgroup') || made[k]; box.appendChild(b); }
+        else menu.appendChild(b);
+        c.remove();
+      });
+    };
+  })();
+
+  // v2.21.1: home had four stacked blocks. Keep the due banner + stats + due list,
+  // and fold the backup and upcoming cards into one collapsed row.
+  (function () {
+    const origHome = window.renderHome;
+    window.renderHome = async function (main) {
+      await origHome(main);
+      if (!main || main.querySelector('#hmMore')) return;
+      const cards = Array.from(main.querySelectorAll(':scope > .card'));
+      const h2 = c => (c.querySelector('h2') || {}).textContent || '';
+      const up = cards.find(c => h2(c) === t('upcoming'));
+      const bk = cards.find(c => c.querySelector('#hmBackup'));
+      const dueCard = cards.find(c => h2(c) === t('dueToday'));
+      const targets = [bk, up].filter(Boolean);
+      if (!targets.length) return;
+      const det = document.createElement('details');
+      det.className = 'card';
+      det.id = 'hmMore';
+      det.innerHTML = '<summary>' + L('بطاقة النسخة الاحتياطية والقادم', 'Backup and upcoming') + '</summary>';
+      const after = dueCard || main.querySelector('.kpis') || main.lastElementChild;
+      targets.forEach(c => det.appendChild(c));
+      after.insertAdjacentElement('afterend', det);
     };
   })();
 
