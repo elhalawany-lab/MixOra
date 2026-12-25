@@ -317,7 +317,21 @@
     window.renderMore = async function (main) {
       await origMore(main);
       if (!main || main.querySelector('#moCalc')) return;
-      // one short menu, then one collapsed line per existing section — no long text on the screen
+      // v2.22: a short menu, then four rows. A section with no records is not shown at all;
+      // a section that starts holding records appears on its own next time.
+      const cnt = {};
+      for (const t2 of ['ncrs', 'equipment', 'receiving', 'plants', 'moisture', 'pourlogs', 'pours']) {
+        try { cnt[t2] = (await dbAll(t2)).length; } catch (e) { cnt[t2] = 0; }
+      }
+      let groq = false; try { groq = !!localStorage.getItem('mixora-go-groq-key'); } catch (e) {}
+      const SKIP = [
+        { re: /NCR|مطابقة/i, n: cnt.ncrs },
+        { re: /معايرة/i, n: cnt.equipment },
+        { re: /استلام/i, n: cnt.receiving },
+        { re: /المحطات/i, n: cnt.plants },
+        { re: /مية الخلطة/i, n: cnt.moisture },
+        { re: /Groq|الذكاء/i, n: groq ? 1 : 0 }
+      ];
       const menu = document.createElement('div');
       menu.className = 'card';
       menu.innerHTML = '<h2>' + L('المزيد', 'More') + '</h2>'
@@ -325,8 +339,7 @@
         + '<button class="btn sec block" id="moPredict" type="button" style="display:flex;width:100%;margin-top:10px">' + L('توقع المقاومة', 'Strength prediction') + '</button>';
       const toolsBtn = main.querySelector('#moTools');
       if (toolsBtn) {
-        const tb = toolsBtn;
-        const holder = tb.parentNode;
+        const tb = toolsBtn, holder = tb.parentNode;
         tb.className = 'btn sec block';
         tb.style.marginTop = '10px'; tb.style.display = 'flex'; tb.style.width = '100%';
         menu.appendChild(tb);
@@ -335,7 +348,6 @@
       main.insertBefore(menu, main.firstChild);
       menu.querySelector('#moCalc').onclick = () => go('calc');
       menu.querySelector('#moPredict').onclick = () => go('predict');
-      // every other titled card is folded into one of four rows, each one line on the screen
       const GROUPS = [
         { k: 'data', t: L('البيانات', 'Data'), re: /مزامنة|احتياطي|استلام|محطات|شيت|صب|خلطات جاهزة/ },
         { k: 'q', t: L('الجودة', 'Quality'), re: /NCR|معايرة|مية|مطابقة|إضافة/ },
@@ -343,58 +355,73 @@
         { k: 'set', t: L('الإعدادات', 'Settings'), re: /شركات|إعدادات|Groq|الذكاء/ }
       ];
       const made = {};
+      const mkGroup = g => {
+        const det = document.createElement('details');
+        det.className = 'card mdrow';
+        det.innerHTML = '<summary>' + g.t + '</summary><div class="mdgroup"></div>';
+        made[g.k] = det;
+        return det.querySelector('.mdgroup');
+      };
+      const addSection = (box, title, node) => {
+        const sec = document.createElement('div');
+        sec.className = 'mdsec';
+        if (title) { const h = document.createElement('h3'); h.textContent = title; sec.appendChild(h); }
+        sec.appendChild(node);
+        box.appendChild(sec);
+      };
       Array.from(main.querySelectorAll(':scope > .card')).forEach(c => {
         if (c === menu) return;
         const h = c.querySelector('h2');
         if (!h) return;
         const title = h.textContent.trim();
+        if (SKIP.some(x => x.re.test(title) && !x.n)) { c.remove(); return; }
         const g = GROUPS.find(x => x.re.test(title));
-        let det;
-        if (g) {
-          if (!made[g.k]) {
-            det = document.createElement('details');
-            det.className = 'card mdrow';
-            det.innerHTML = '<summary>' + g.t + '</summary>';
-            made[g.k] = det;
-          } else det = made[g.k];
-          h.remove();
-          const note = c.querySelector('.note');
-          if (note && note.textContent.trim().length > 60) note.remove();
-          const box = document.createElement('div');
-          box.className = 'mdgroup';
-          while (c.firstChild) box.appendChild(c.firstChild);
-          det.appendChild(box);
-          c.remove();
-        } else {
-          det = document.createElement('details');
+        h.remove();
+        const note = c.querySelector('.note');
+        if (note && note.textContent.trim().length > 60) note.remove();
+        if (g) { const box = made[g.k] ? made[g.k].querySelector('.mdgroup') : mkGroup(g); addSection(box, title, c); }
+        else {
+          const det = document.createElement('details');
           det.className = 'card mdrow';
-          const sum = document.createElement('summary');
-          sum.textContent = title;
+          const sum = document.createElement('summary'); sum.textContent = title;
           det.appendChild(sum);
-          h.remove();
-          const note = c.querySelector('.note');
-          if (note && note.textContent.trim().length > 60) note.remove();
           while (c.firstChild) det.appendChild(c.firstChild);
           c.replaceWith(det);
         }
       });
-      Object.keys(made).forEach(k => main.appendChild(made[k]));
-      const ver = Array.from(main.querySelectorAll(':scope > .card')).find(c => !c.querySelector('h2') && c.querySelector('#appVer'));
-      if (ver) main.appendChild(ver);
-      // single-button cards with no title are filed by what the button does, so nothing floats loose
+      // single-button cards with no title: filed by what the button does, hidden when the table is empty
       const route = t2 => /تنبيه/.test(t2) ? 'set' : (/Groq|الذكاء/.test(t2) ? 'set' : (/إنتاجية|الفنيين/.test(t2) ? 'stats' : null));
       Array.from(main.querySelectorAll(':scope > .card')).forEach(c => {
         if (c === menu || c.querySelector('h2')) return;
         const bs = c.querySelectorAll('button');
         if (bs.length !== 1) return;
-        const b = bs[0];
+        const b = bs[0], txt = b.textContent || '';
+        if (SKIP.some(x => x.re.test(txt) && !x.n)) { c.remove(); return; }
         b.className = (b.className || '') + ' btn sec block';
         b.style.display = 'flex'; b.style.width = '100%'; b.style.marginTop = '10px';
-        const k = route(b.textContent || '');
-        if (k && made[k]) { const box = made[k].querySelector('.mdgroup') || made[k]; box.appendChild(b); }
+        const k = route(txt);
+        if (k && made[k]) { addSection(made[k].querySelector('.mdgroup'), txt.replace(/\s*\(.*\)\s*$/, ''), b); }
         else menu.appendChild(b);
         c.remove();
       });
+      // one block for sync + backup instead of three
+      ['data'].forEach(k => {
+        if (!made[k]) return;
+        const box = made[k].querySelector('.mdgroup');
+        const secs = Array.from(box.querySelectorAll('.mdsec'));
+        const pick = re => secs.find(s => re.test((s.querySelector('h3') || {}).textContent || ''));
+        const sync = pick(/مزامنة/), bk = pick(/احتياطي/);
+        if (sync && bk) {
+          const h = document.createElement('h3'); h.textContent = L('مزامنة ونسخ احتياطي', 'Sync and backup');
+          sync.querySelector('h3').replaceWith(h);
+          const bh = bk.querySelector('h3'); if (bh) bh.remove();
+          while (bk.firstChild) sync.appendChild(bk.firstChild);
+          bk.remove();
+        }
+      });
+      Object.keys(made).forEach(k => { if (made[k].querySelector('.mdgroup').children.length) main.appendChild(made[k]); });
+      const ver = Array.from(main.querySelectorAll(':scope > .card')).find(c => !c.querySelector('h2') && c.querySelector('#appVer'));
+      if (ver) main.appendChild(ver);
     };
   })();
 
@@ -419,14 +446,6 @@
       targets.forEach(c => det.appendChild(c));
       main.appendChild(det);
     };
-  })();
-
-  // v2.21.5: the update button shows the arrow only, so it carries its own label for screen readers
-  (function () {
-    const label = () => { const b = document.getElementById('updBtn'); if (b) { b.setAttribute('aria-label', L('تحديث', 'Update')); b.title = L('تحديث', 'Update'); } };
-    label();
-    const origShell = window.applyShell;
-    if (typeof origShell === 'function') { window.applyShell = function () { const r = origShell.apply(this, arguments); label(); return r; }; }
   })();
 
   window.MXDESIGN = { compute, cost, loadD, SRC, EN206, interpWC, waterFor, baggFor, fcrFor };
