@@ -262,3 +262,38 @@ html body .sg-rk{color:#0B1F33}
 #mxSuggest{background:var(--grad)!important;color:#0B1F33!important}
 ::placeholder{color:var(--mut);opacity:1}
 input::placeholder,textarea::placeholder{color:var(--mut);opacity:1}
+
+/* v2.21.1 — layout fixes at narrow widths (Oppo A7 / 320–360 px) */
+#topbar{gap:10px}
+#topbar .brand{flex:1 1 auto;min-width:0;overflow:hidden}
+#topbar .brand>div{min-width:0}
+#topbar .brand-name{overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#topbar .top-actions{flex:0 0 auto;flex-wrap:nowrap}
+#hmMore>summary,details.card>summary{list-style:none;cursor:pointer;font-weight:800}
+#hmMore>summary::-webkit-details-marker,details.card>summary::-webkit-details-marker{display:none}
+#hmMore>summary:before{content:'\25B8';display:inline-block;margin-inline-end:8px;transition:transform .15s}
+#hmMore[open]>summary:before{transform:rotate(90deg)}
+#hmMore .card{border:none;padding:0;margin:12px 0 0;background:none}
+@media (max-width:400px){
+  #topbar{padding-inline:12px}
+  #topbar .brand-icon{width:34px;height:34px}
+  #topbar .icon-btn{width:38px;height:38px;border-radius:12px;font-size:15px}
+  #topbar .upd-btn{padding:0 9px;font-size:13px}
+  #bottomnav button{font-size:10.5px;padding:8px 1px;min-width:0}
+  #main{padding:14px 12px 10px}
+  .kpis{gap:8px}
+  .kpi .big{font-size:22px}
+}
+@media (max-width:340px){
+  #topbar .brand-sub{display:none}
+  #topbar .brand-name{font-size:15.5px}
+  .kpi .big{font-size:19px}
+}
+.mdrow{padding:14px 16px}
+.mdrow>summary{font-weight:800;font-size:14.5px;list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mdrow>summary::-webkit-details-marker{display:none}
+.mdrow>summary:after{content:'\203A';color:var(--mut);font-weight:800}
+.mdrow[open]>summary:after{transform:rotate(90deg)}
+.mdrow>summary:before{display:none}
+.mdgroup .card{border:none;background:none;padding:0;margin:0 0 10px}
+.mdgroup h2{font-size:14px;color:var(--mut);margin:0 0 4px}
