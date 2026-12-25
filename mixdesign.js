@@ -387,27 +387,26 @@
     };
   })();
 
-  // v2.21.1: home had four stacked blocks. Keep the due banner + stats + due list,
-  // and fold the backup and upcoming cards into one collapsed row.
+  // v2.21.1: home stacked five blocks. Keep the due banner, the quick actions, the stats and the
+  // due list; fold the backup card and the upcoming card into one collapsed row at the end.
   (function () {
     const origHome = window.renderHome;
     window.renderHome = async function (main) {
       await origHome(main);
       if (!main || main.querySelector('#hmMore')) return;
-      const cards = Array.from(main.querySelectorAll(':scope > .card'));
-      const h2 = c => (c.querySelector('h2') || {}).textContent || '';
-      const up = cards.find(c => h2(c) === t('upcoming'));
-      const bk = cards.find(c => c.querySelector('#hmBackup'));
-      const dueCard = cards.find(c => h2(c) === t('dueToday'));
+      const kids = Array.from(main.children);
+      const isBk = el => (el.id && /BkCard|backup|hmBackup/i.test(el.id)) || (!!el.querySelector && !!el.querySelector('[id$="BkCard"], #hmBackup'));
+      const h2 = c => ((c.querySelector && c.querySelector('h2')) || {}).textContent || '';
+      const bk = kids.find(c => isBk(c));
+      const up = kids.find(c => /قادم|upcoming/i.test(h2(c)) || (c.tagName === 'DETAILS' && /قادم/.test(c.textContent.slice(0, 40))));
       const targets = [bk, up].filter(Boolean);
       if (!targets.length) return;
       const det = document.createElement('details');
       det.className = 'card';
       det.id = 'hmMore';
-      det.innerHTML = '<summary>' + L('بطاقة النسخة الاحتياطية والقادم', 'Backup and upcoming') + '</summary>';
-      const after = dueCard || main.querySelector('.kpis') || main.lastElementChild;
+      det.innerHTML = '<summary>' + L('النسخة الاحتياطية والقادم', 'Backup and upcoming') + '</summary>';
       targets.forEach(c => det.appendChild(c));
-      after.insertAdjacentElement('afterend', det);
+      main.appendChild(det);
     };
   })();
 
