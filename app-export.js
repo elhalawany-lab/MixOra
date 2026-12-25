@@ -245,7 +245,7 @@ async function boot() {
   await migrateAdmixToLiters();
   await seedPlantMixes();
   applyShell();
-  $('#themeBtn').onclick = () => { S.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; saveSettings(); applyShell(); };
+  $('#themeBtn').onclick = () => { S.theme = (document.documentElement.dataset.theme === 'chocolate') ? 'dark' : 'chocolate'; saveSettings(); applyShell(); render(); };
   $('#langBtn').onclick = () => { S.lang = S.lang === 'ar' ? 'en' : 'ar'; saveSettings(); applyShell(); render(); };
   const ub = $('#updBtn'); if (ub) ub.onclick = forceUpdate;
   setupUpdates();
