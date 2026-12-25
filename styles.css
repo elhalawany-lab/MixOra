@@ -305,3 +305,10 @@ input::placeholder,textarea::placeholder{color:var(--mut);opacity:1}
 #topbar .upd-btn{width:44px;min-width:44px;height:44px;padding:0;gap:0;justify-content:center}
 #topbar .upd-btn #updBtnT{display:none}
 #topbar .icon-btn{min-width:44px;min-height:44px}
+/* v2.22.0 — trim: sections inside a More row keep their own heading, and the unused
+   pour "plant" picker is hidden (the stored plant_id is untouched). */
+.mdgroup .mdsec{margin-bottom:14px}
+.mdgroup .mdsec:last-child{margin-bottom:0}
+.mdgroup .mdsec h3{font-size:13px;color:var(--mut);font-weight:700;margin:0 0 6px}
+.mdgroup .mdsec .card{border:none;background:none;padding:0;margin:0}
+.modal-box div:has(> #pfPlant){display:none}
