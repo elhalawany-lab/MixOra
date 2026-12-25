@@ -328,8 +328,8 @@
       const GROUPS = [
         { k: 'data', t: L('البيانات', 'Data'), re: /مزامنة|احتياطي|استلام|محطات|شيت|صب|خلطات جاهزة/ },
         { k: 'q', t: L('الجودة', 'Quality'), re: /NCR|معايرة|مية|مطابقة|إضافة/ },
-        { k: 'stats', t: L('المتابعة', 'Tracking'), re: /مؤشرات|تنبيهات/ },
-        { k: 'set', t: L('الإعدادات', 'Settings'), re: /شركات|إعدادات/ }
+        { k: 'stats', t: L('المتابعة', 'Tracking'), re: /مؤشرات|تنبيهات|إنتاجية|الفنيين/ },
+        { k: 'set', t: L('الإعدادات', 'Settings'), re: /شركات|إعدادات|Groq|الذكاء/ }
       ];
       const made = {};
       Array.from(main.querySelectorAll(':scope > .card')).forEach(c => {
@@ -368,6 +368,8 @@
         }
       });
       Object.keys(made).forEach(k => main.appendChild(made[k]));
+      const ver = Array.from(main.querySelectorAll(':scope > .card')).find(c => !c.querySelector('h2') && c.querySelector('#appVer'));
+      if (ver) main.appendChild(ver);
       // single-button cards with no title are filed by what the button does, so nothing floats loose
       const route = t2 => /تنبيه/.test(t2) ? 'set' : (/Groq|الذكاء/.test(t2) ? 'set' : (/إنتاجية|الفنيين/.test(t2) ? 'stats' : null));
       Array.from(main.querySelectorAll(':scope > .card')).forEach(c => {
