@@ -28,8 +28,25 @@ async function renderMixes(main) {
   main.innerHTML = html;
   $('#mxNew').onclick = () => mixForm();
   $$('[data-edit]', main).forEach(b => b.onclick = () => mixForm(mixes.find(m => m.id === b.dataset.edit)));
+  // v2.23: مسح خلطة عليها عينات مش بيمسح العينات — بنوقّف ونقول العدد قبل الحذف
   $$('[data-del]', main).forEach(b => b.onclick = async () => {
-    if (await confirmDlg(t('confirmDelete'))) { await dbDel('mixes', b.dataset.del); toast(t('deleted')); render(); }
+    const id = b.dataset.del, ar = S.lang !== 'en';
+    const mix = mixes.find(m => m.id === id) || {};
+    const linked = (await dbAll('sets')).filter(s => s.mix_id === id);
+    if (!linked.length) {
+      if (await confirmDlg(t('confirmDelete'))) { await dbDel('mixes', id); toast(t('deleted')); render(); }
+      return;
+    }
+    const ids = new Set(linked.map(s => s.id));
+    const sp = (await dbAll('specimens')).filter(x => ids.has(x.set_id)).length;
+    const nm = esc(mix.name || id);
+    const box = openModal('<h3>' + (ar ? 'الخلطة دي عليها بيانات' : 'This mix has data') + '</h3>'
+      + '<div class="note">' + (ar
+        ? 'الخلطة «' + nm + '» عليها <b>' + linked.length + '</b> عينة و<b>' + sp + '</b> مكعب. مسح الخلطة <b>مش</b> بيمسح العينات — هتفضل موجودة من غير خلطة، والتحليل هيقول عليها «من غير رتبة».'
+        : 'Mix "' + nm + '" has <b>' + linked.length + '</b> set(s) and <b>' + sp + '</b> cube(s). Deleting the mix does <b>not</b> delete them - they stay without a mix and the diagnosis reports "no grade".') + '</div>'
+      + '<div class="row-actions"><button class="btn sec" id="mxDelNo">' + t('cancel') + '</button><button class="btn danger" id="mxDelOnly">' + (ar ? 'امسح الخلطة بس' : 'Delete the mix only') + '</button></div>');
+    $('#mxDelNo', box).onclick = closeModal;
+    $('#mxDelOnly', box).onclick = async () => { closeModal(); await dbDel('mixes', id); toast((ar ? 'اتمسحت الخلطة — ال' : 'Mix deleted - ') + linked.length + (ar ? ' عينة باقية زي ما هي' : ' set(s) kept')); render(); };
   });
 }
 // w/c is always derived from total water (mix + external) over cement - one formula for the live field and the save path.
